@@ -1310,6 +1310,15 @@ export interface AskSelectionDeltaEvent {
 	delta: string;
 }
 
+export type AskSelectionToolActivity = ToolExecutionStartEvent | ToolExecutionUpdateEvent | ToolExecutionEndEvent;
+
+/** Tool execution progress and results for a running `ask_selection` question, separate from session events. */
+export interface AskSelectionToolEvent {
+	type: "ask_selection_tool";
+	askId: string;
+	event: AskSelectionToolActivity;
+}
+
 /** Output of a builtin slash command. */
 export interface CommandOutputEvent {
 	type: "command_output";
@@ -1615,7 +1624,7 @@ export interface HostUriSchemeDefinition {
 }
 
 /** Unsolicited outbound frame (everything except responses and host tool/URI requests), discriminated by `type`. */
-export type RpcNotification = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | BtwDeltaEvent | BtwRecordEvent | AskSelectionDeltaEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent;
+export type RpcNotification = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | BtwDeltaEvent | BtwRecordEvent | AskSelectionDeltaEvent | AskSelectionToolEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent;
 
 /** Any frame the server writes to stdout (after reassembling `rpc_chunk` sequences), discriminated by `type`. */
 export type RpcServerFrame = RpcResponse | RpcHostRequest | RpcNotification;

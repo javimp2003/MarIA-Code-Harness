@@ -5422,6 +5422,39 @@
 			],
 			"description": "Text appended to the answer of the running `ask_selection` question `askId`."
 		},
+		"AskSelectionToolActivity": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/ToolExecutionStartEvent"
+				},
+				{
+					"$ref": "#/$defs/ToolExecutionUpdateEvent"
+				},
+				{
+					"$ref": "#/$defs/ToolExecutionEndEvent"
+				}
+			]
+		},
+		"AskSelectionToolEvent": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "ask_selection_tool"
+				},
+				"askId": {
+					"type": "string"
+				},
+				"event": {
+					"$ref": "#/$defs/AskSelectionToolActivity"
+				}
+			},
+			"required": [
+				"type",
+				"askId",
+				"event"
+			],
+			"description": "Tool execution progress and results for a running `ask_selection` question, separate from session events."
+		},
 		"CommandOutputEvent": {
 			"type": "object",
 			"properties": {
@@ -6464,6 +6497,9 @@
 				},
 				{
 					"$ref": "#/$defs/AskSelectionDeltaEvent"
+				},
+				{
+					"$ref": "#/$defs/AskSelectionToolEvent"
 				},
 				{
 					"$ref": "#/$defs/CommandOutputEvent"

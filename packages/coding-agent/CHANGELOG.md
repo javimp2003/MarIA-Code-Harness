@@ -56,6 +56,8 @@
 
 ### Changed
 
+- "Ask something" now prioritizes web verification with primary sources for factual and technical questions, and streams tool activity to visual hosts.
+
 - Generated session titles are now one emoji followed by an 8-10 word title (`🐳 Speed up the Docker image builds in the CI pipeline`) instead of an icon, a short code and a 3-6 word title. The `title.icons` setting keeps `emoji` (default) and `boring`; the Nerd Font glyph option (`nf+emoji`) and the bundled Nerd Font glyph catalog are gone, and titles already saved in the old `<icon> <CODE>: <title>` form stay as they are.
 - "Mejorar prompt" follows stricter rewrite rules with worked examples: a vague reference is replaced only when the context holds exactly one match (several or none go to the ambiguities), verbs, reasons, hedges, language and register are kept, and `<ambiguities>` is always present in the model's output
 - Skill curation requests sent to Unicaja's LiteLLM gateway (`driver-ia.*.unicajasc.corp`) now carry `"no-log": true`, so LiteLLM keeps them out of its logging callbacks and spend logs
@@ -95,6 +97,8 @@
 - `wait` no longer ends on an `agent://all` broadcast (it reaches the agent after the wait returns, without interrupting it), and jobs settling within 1.5 s of the first come back in one result (upstream adcb8800b6, without the reply-wait cap change)
 - The `bash` tool now runs on pi's own bash 5.3 engine (replacing brush) with the v18.18.9 native runtime: per-run stdio, EXIT traps, `env -i`, `timeout`/`nohup`/`git` as shell tools, and native filesystem/search performance work; the old filesystem scan cache invalidation hook is gone, and SIXEL encodes take the terminal background colour (upstream 44711a78c1 and the v18.18.9 `crates/` + `packages/natives` sync, N-45/N-46/N-47)
 ### Fixed
+
+- "Ask something" can now use the chat's enabled tools to inspect local files, run commands and search the web, while keeping its conversation separate.
 
 - RPC mode now writes a new session to disk at its first prompt, so hosts listing sessions (the VS Code history) show it while the model is still thinking on its first reply
 - Fixed background (speculative) compaction sharing the live turn's provider session; it keeps its own session while still reading the live prompt cache ([#3](https://github.com/javimp2003/oh-my-pi/pull/3) by [@alvarogarciapiz](https://github.com/alvarogarciapiz))

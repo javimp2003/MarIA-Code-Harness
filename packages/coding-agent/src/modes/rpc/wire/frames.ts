@@ -120,6 +120,11 @@ export const frameDefs = {
 		{ type: "'ask_selection_delta'", askId: "string", delta: "string" },
 		"Text appended to the answer of the running `ask_selection` question `askId`.",
 	),
+	AskSelectionToolActivity: "ToolExecutionStartEvent | ToolExecutionUpdateEvent | ToolExecutionEndEvent",
+	AskSelectionToolEvent: doc(
+		{ type: "'ask_selection_tool'", askId: "string", event: "AskSelectionToolActivity" },
+		"Tool execution progress and results for a running `ask_selection` question, separate from session events.",
+	),
 	CommandOutputEvent: doc({ type: "'command_output'", text: "string" }, "Output of a builtin slash command."),
 	SessionInfoUpdateEvent: doc(
 		{ type: "'session_info_update'", "title?": "string", sessionId: "string" },

@@ -16,6 +16,7 @@ import type {
 	AskAnswer,
 	AskQuestion,
 	AskSelectionTurn,
+	AskSelectionToolActivity,
 	AsyncJob,
 	AvailableSlashCommand,
 	EnhancePromptResult,
@@ -37,6 +38,7 @@ export type {
 	AskAnswer,
 	AskQuestion,
 	AskSelectionTurn,
+	AskSelectionToolActivity,
 	AssistantMessage,
 	AsyncJob,
 	AsyncJobStatus,
@@ -340,6 +342,8 @@ export type ChatUpdate =
 	| { type: "wordPrediction"; requestId: number; suffix: string | null }
 	/** Text appended to the answer of the `askSelection` question `askId`. */
 	| { type: "askSelectionDelta"; askId: string; delta: string }
+	/** Tool progress for one side question; never added to the main transcript. */
+	| { type: "askSelectionTool"; askId: string; event: AskSelectionToolActivity }
 	/** The `askSelection` question `askId` ended: its whole `answer` and the model that wrote it, or `error`. */
 	| { type: "askSelectionDone"; askId: string; answer?: string; model?: string; error?: string }
 	/** omp's rewrite of the draft sent with `enhancePrompt` `requestId` (a proposal the user accepts or discards). */

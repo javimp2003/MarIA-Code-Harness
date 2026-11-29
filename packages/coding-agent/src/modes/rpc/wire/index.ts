@@ -79,6 +79,7 @@ const notificationDefs = {
 			"BtwDeltaEvent",
 			"BtwRecordEvent",
 			"AskSelectionDeltaEvent",
+			"AskSelectionToolEvent",
 			"CommandOutputEvent",
 			"SessionInfoUpdateEvent",
 			"ConfigUpdateEvent",

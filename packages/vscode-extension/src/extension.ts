@@ -292,15 +292,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			SELF_UPDATE_ACTION,
 		);
 		if (choice !== SELF_UPDATE_ACTION) return;
-		const prompt = updatePrompt(release, {
-			installedVersion,
-			platform: process.platform,
-			arch: process.arch,
-			appName: vscode.env.appName,
-			codeCli: path.join(vscode.env.appRoot, "bin", process.platform === "win32" ? "code.cmd" : "code"),
-			extensionPath: context.extensionPath,
-			globalStoragePath: context.globalStorageUri.fsPath,
-		});
+		const prompt = updatePrompt(release);
 		const chat = await chats.focusSidebar().then(sidebar => chats.active ?? sidebar);
 		await chat?.startPrompt(prompt);
 	};

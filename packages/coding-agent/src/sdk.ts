@@ -4659,6 +4659,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// block createAgentSession for tens of seconds while the whole file is
 		// streamed and parsed on the main thread.
 		session = new AgentSession({
+			createSideAgent: options => createSideAgent(options),
 			codeModeState,
 			cacheWarmer,
 			advisorWatchdogPrompt,
@@ -5286,12 +5287,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			});
 		};
 
-		const createCaptureAgent = (captureOptions: AgentOptions): Agent => {
+		const createSideAgent = (captureOptions: AgentOptions): Agent => {
 			const captureModel = captureOptions.initialState?.model;
 			const captureSessionId = captureOptions.sessionId;
-			if (!captureModel || !captureSessionId) throw new Error("Capture agent identity is incomplete");
+			if (!captureModel || !captureSessionId) throw new Error("Side agent identity is incomplete");
 			const captureDateCwdReminder = new DateCwdReminderInjector();
-			return new Agent({
+			const sideAgent = new Agent({
 				...captureOptions,
 				cwd: sessionManager.getCwd(),
 				cwdResolver: () => sessionManager.getCwd(),
@@ -5319,17 +5320,18 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				serviceTierResolver: agent.serviceTierResolver,
 				hideThinkingSummary: agent.hideThinkingSummary,
 				maxRetryDelayMs: agent.maxRetryDelayMs,
-				getToolContext: toolCall => toolContextStore.getContext(toolCall),
+				getToolContext: toolCall => ({
+					...toolContextStore.getContext(toolCall),
+					model: sideAgent.state.model,
+					isIdle: () => !sideAgent.state.isStreaming,
+					hasQueuedMessages: () => false,
+					abort: () => sideAgent.abort(),
+				}),
 				streamFn: primaryStreamFn,
 				transformToolCallArguments,
-				// No fallback resolver. Capture agents advertise only their own
-				// capture tools, which stay top-level and never mount as devices,
-				// so they have nothing legitimate to recover — while the primary
-				// session's resolver is bound to the primary agent's tools and
-				// would have let a capture response reach a main-session MCP tool,
-				// side effects included. A hallucinated call from here correctly
-				// stays `not found`, and suggesting session devices it cannot call
-				// would only mislead it.
+				// Each side agent advertises its own tools. The primary fallback
+				// resolver is bound to the primary agent's catalog and must not
+				// grant a side agent tools outside its own set.
 				intentTracing: agent.intentTracing,
 				pruneToolDescriptions: agent.pruneToolDescriptions,
 				dialect: resolveDialect(cfgToolsFormat.get(settings), captureModel),
@@ -5338,6 +5340,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					? new AppendOnlyContextManager()
 					: undefined,
 			});
+			return sideAgent;
 		};
 
 		const runAutoLearnCapture = createAutoLearnCaptureRunner({
@@ -5348,7 +5351,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					.filter((tool): tool is AgentTool => tool !== undefined),
 			onPayload,
 			onResponse,
-			createAgent: createCaptureAgent,
+			createAgent: createSideAgent,
 		});
 
 		// Skill curation runs on the same private capture path; its tools are set per run
@@ -5363,7 +5366,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			history: "none",
 			onPayload: async (payload, model, signal) => noLogPayload(await onPayload(payload, model, signal), model),
 			onResponse,
-			createAgent: createCaptureAgent,
+			createAgent: createSideAgent,
 		});
 
 		// Auto-learn can immediately trigger a private capture after the first real

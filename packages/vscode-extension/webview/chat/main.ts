@@ -301,6 +301,9 @@ function handle(update: ChatUpdate): void {
 		case "askSelectionDelta":
 			askSelection.delta(update.askId, update.delta);
 			break;
+		case "askSelectionTool":
+			askSelection.tool(update.askId, update.event);
+			break;
 		case "askSelectionDone":
 			askSelection.done(update.askId, update.answer, update.model, update.error);
 			break;

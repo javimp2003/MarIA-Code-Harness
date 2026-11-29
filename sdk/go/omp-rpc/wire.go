@@ -5692,6 +5692,79 @@ func (v AskSelectionDeltaEvent) MarshalJSON() ([]byte, error) {
 	return encodeObject(plain(v), `"type":"ask_selection_delta"`, nil)
 }
 
+type AskSelectionToolActivity struct {
+	// Value holds one variant, chosen by "type" on decode.
+	Value AskSelectionToolActivityVariant
+}
+
+// AskSelectionToolActivityVariant is implemented by the types AskSelectionToolActivity can hold.
+type AskSelectionToolActivityVariant interface {
+	isAskSelectionToolActivity()
+}
+
+func (ToolExecutionStartEvent) isAskSelectionToolActivity()  {}
+func (ToolExecutionUpdateEvent) isAskSelectionToolActivity() {}
+func (ToolExecutionEndEvent) isAskSelectionToolActivity()    {}
+
+func (v AskSelectionToolActivity) MarshalJSON() ([]byte, error) {
+	return encodeVariant("AskSelectionToolActivity", v.Value)
+}
+
+func (v *AskSelectionToolActivity) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "AskSelectionToolActivity", v.decodeFrom)
+}
+
+func (v *AskSelectionToolActivity) decodeFrom(raw map[string]json.RawMessage) error {
+	tag, err := unionTag(raw, "AskSelectionToolActivity", "type")
+	if err != nil {
+		return err
+	}
+	var value AskSelectionToolActivityVariant
+	switch tag {
+	case "tool_execution_start":
+		value, err = decodeVariant[ToolExecutionStartEvent](raw)
+	case "tool_execution_update":
+		value, err = decodeVariant[ToolExecutionUpdateEvent](raw)
+	case "tool_execution_end":
+		value, err = decodeVariant[ToolExecutionEndEvent](raw)
+	default:
+		return unknownValue("AskSelectionToolActivity.type", tag)
+	}
+	if err != nil {
+		return err
+	}
+	v.Value = value
+	return nil
+}
+
+// Tool execution progress and results for a running `ask_selection` question, separate from session events.
+type AskSelectionToolEvent struct {
+	AskID string                   `json:"askId"`
+	Event AskSelectionToolActivity `json:"event"`
+}
+
+func (v *AskSelectionToolEvent) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "AskSelectionToolEvent", v.decodeFrom)
+}
+
+func (v *AskSelectionToolEvent) decodeFrom(raw map[string]json.RawMessage) error {
+	var out AskSelectionToolEvent
+	d := fieldDecoder{raw: raw, owner: "AskSelectionToolEvent"}
+	d.constant("type", "ask_selection_tool")
+	d.required("askId", &out.AskID)
+	d.required("event", &out.Event)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+func (v AskSelectionToolEvent) MarshalJSON() ([]byte, error) {
+	type plain AskSelectionToolEvent
+	return encodeObject(plain(v), `"type":"ask_selection_tool"`, nil)
+}
+
 // Output of a builtin slash command.
 type CommandOutputEvent struct {
 	Text string `json:"text"`
@@ -7005,6 +7078,7 @@ func (DictationStateEvent) isRpcNotification()          {}
 func (BtwDeltaEvent) isRpcNotification()                {}
 func (BtwRecordEvent) isRpcNotification()               {}
 func (AskSelectionDeltaEvent) isRpcNotification()       {}
+func (AskSelectionToolEvent) isRpcNotification()        {}
 func (CommandOutputEvent) isRpcNotification()           {}
 func (SessionInfoUpdateEvent) isRpcNotification()       {}
 func (ConfigUpdateEvent) isRpcNotification()            {}
@@ -7089,6 +7163,8 @@ func (v *RpcNotification) UnmarshalJSON(data []byte) error {
 		value, err = decodeVariant[BtwRecordEvent](raw)
 	case "ask_selection_delta":
 		value, err = decodeVariant[AskSelectionDeltaEvent](raw)
+	case "ask_selection_tool":
+		value, err = decodeVariant[AskSelectionToolEvent](raw)
 	case "command_output":
 		value, err = decodeVariant[CommandOutputEvent](raw)
 	case "session_info_update":
@@ -7204,6 +7280,7 @@ func (DictationStateEvent) isRpcServerFrame()          {}
 func (BtwDeltaEvent) isRpcServerFrame()                {}
 func (BtwRecordEvent) isRpcServerFrame()               {}
 func (AskSelectionDeltaEvent) isRpcServerFrame()       {}
+func (AskSelectionToolEvent) isRpcServerFrame()        {}
 func (CommandOutputEvent) isRpcServerFrame()           {}
 func (SessionInfoUpdateEvent) isRpcServerFrame()       {}
 func (ConfigUpdateEvent) isRpcServerFrame()            {}
@@ -7298,6 +7375,8 @@ func (v *RpcServerFrame) UnmarshalJSON(data []byte) error {
 		value, err = decodeVariant[BtwRecordEvent](raw)
 	case "ask_selection_delta":
 		value, err = decodeVariant[AskSelectionDeltaEvent](raw)
+	case "ask_selection_tool":
+		value, err = decodeVariant[AskSelectionToolEvent](raw)
 	case "command_output":
 		value, err = decodeVariant[CommandOutputEvent](raw)
 	case "session_info_update":

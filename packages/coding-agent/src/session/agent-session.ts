@@ -22,10 +22,11 @@ import { isPromise } from "node:util/types";
 import {
 	type AfterToolCallContext,
 	type AfterToolCallResult,
-	type Agent,
+	Agent,
 	AgentBusyError,
 	type AgentEvent,
 	type AgentMessage,
+	type AgentOptions,
 	type AgentState,
 	type AgentTool,
 	type AgentToolCall,
@@ -811,6 +812,8 @@ function ephemeralMaxTokensRejection(model: Model): string | undefined {
 
 export class AgentSession implements SettingsScope {
 	readonly agent: Agent;
+	/** Creates a detached agent; its messages and provider state belong to the caller. */
+	readonly createSideAgent: (options: AgentOptions) => Agent;
 	readonly sessionManager: SessionManager;
 	readonly settings: Settings;
 	/** Session-start policy, independent of the selected project memory backend. */
@@ -1724,6 +1727,7 @@ export class AgentSession implements SettingsScope {
 
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
+		this.createSideAgent = config.createSideAgent ?? (options => new Agent(options));
 		this.tokenRate = new TokenRateMeter(text => this.agent.tokenizer.countTokens(text));
 		this.#reseedTokenRate();
 		this.agent.setQueuedMessageGrouping(

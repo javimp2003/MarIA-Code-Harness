@@ -6142,6 +6142,23 @@ button.history-origin:focus-visible .history-origin-label {
 	overflow-wrap: anywhere;
 }
 
+.ask-selection-turn,
+.ask-selection-tools {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: 6px;
+}
+
+.ask-selection-tools:empty {
+	display: none;
+}
+
+.ask-selection-tools .activity-body {
+	max-height: 240px;
+	overflow: auto;
+}
+
 .ask-selection-pending {
 	color: var(--c-fg-3);
 }

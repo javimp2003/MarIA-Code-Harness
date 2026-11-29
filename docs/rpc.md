@@ -91,7 +91,7 @@ Clients MUST continue reading stdout after closing stdin. Normal EOF and extensi
 9. Prompt completion (`{ type: "prompt_result", id?, agentInvoked, status, error?, sessionSettled }`), unless the response already completed the prompt locally; see [`prompt` payload](#prompt-payload)
 10. Session quiescence (`{ type: "session_settled" }`); see [Yield vs settled](#yield-vs-settled)
 11. Subagent frames (`subagent_lifecycle`, `subagent_progress`, `subagent_event`), gated by `set_subagent_subscription`
-12. Side-question frames (`btw_delta`, `btw_record`); see [Side questions](#side-questions-btw). "Ask something" frames (`ask_selection_delta`); see [Questions about a selection](#questions-about-a-selection-ask_selection)
+12. Side-question frames (`btw_delta`, `btw_record`); see [Side questions](#side-questions-btw). "Ask something" frames (`ask_selection_delta`, `ask_selection_tool`); see [Questions about a selection](#questions-about-a-selection-ask_selection)
 13. Builtin slash-command side channels (`command_output`, `session_info_update`, `config_update`); `session_info_update` also fires whenever the session title changes (auto-titling, `set_session_name`)
 14. Transport overflow notifications (`rpc_frame_error`), when an event cannot fit within the transport limits
 15. Live voice frames (`live_phase`, `live_levels`, `live_transcript`, `live_end`); see [Live Voice Sub-Protocol](#live-voice-sub-protocol)
@@ -1205,10 +1205,14 @@ such notice and dropped, and the `btw` or session change proceeds.
 ### Questions about a selection (`ask_selection`)
 
 `ask_selection` answers a quick question about text a host's user selected in
-an answer ("what is this?", "summarize it"). Unlike `btw` it does not use the
-session's prompt, tools or history: the request holds only `selection`, the
-optional `answer` it was selected in, earlier `history` turns (oldest first;
-the host keeps them) and `question`. Nothing is recorded in the session.
+an answer ("what is this?", "summarize it"). A detached agent inherits the
+session's instructions, enabled tools and permissions, with its own history:
+the request holds `selection`, the optional `answer` it was selected in,
+earlier `history` turns (oldest first; the host keeps them) and `question`.
+Its prompt strongly prefers web verification for factual and technical
+questions, with primary sources and supporting links. Nothing is recorded
+in the main session; tool calls can inspect and change the machine according
+to the session's existing permissions.
 
 It runs on the `ask` model role (`modelRoles.ask` in `config.yml`, e.g.
 `ask: driver-ia/oss-coder-pro:low`; the `:level` suffix sets its thinking).
@@ -1226,8 +1230,14 @@ the proxy keeps it out of its logging callbacks and spend logs.
 Both commands bypass the command queue, so questions run beside a prompt and
 each other. The response arrives once the answer is complete; the text streams
 before it as `ask_selection_delta` frames for the client-chosen `askId`.
+Tools stream separate `{ type: "ask_selection_tool", askId, event }` frames;
+`event` is `tool_execution_start`, `tool_execution_update` or
+`tool_execution_end`, with the same arguments, progress, result and error
+fields as the corresponding session event. Hosts render them only in that
+side question, not the main transcript.
 `ask_selection_cancel` stops that question, whose `ask_selection` then fails;
-it answers `cancelled: false` when no question `askId` is running.
+it answers `cancelled: false` when no question `askId` is running. Switching
+the main session also cancels its side questions and running tools.
 
 ### Prompt rewrite proposals (`enhance_prompt`)
 

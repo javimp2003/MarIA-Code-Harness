@@ -1552,6 +1552,14 @@ class AskSelectionDeltaEvent:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class AskSelectionToolEvent:
+    """Tool execution progress and results for a running `ask_selection` question, separate from session events."""
+    type: Literal["ask_selection_tool"] = "ask_selection_tool"
+    ask_id: str
+    event: AskSelectionToolActivity
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class CommandOutputEvent:
     """Output of a builtin slash command."""
     type: Literal["command_output"] = "command_output"
@@ -1845,7 +1853,10 @@ RpcAgentEvent: TypeAlias = AgentStartEvent | AgentEndEvent | TurnStartEvent | Tu
 """A session event, discriminated by `type`; `set_event_filter` selects which are sent."""
 
 
-RpcNotification: TypeAlias = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | BtwDeltaEvent | BtwRecordEvent | AskSelectionDeltaEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent | UnknownNotification
+AskSelectionToolActivity: TypeAlias = ToolExecutionStartEvent | ToolExecutionUpdateEvent | ToolExecutionEndEvent
+
+
+RpcNotification: TypeAlias = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | BtwDeltaEvent | BtwRecordEvent | AskSelectionDeltaEvent | AskSelectionToolEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent | UnknownNotification
 """Unsolicited outbound frame (everything except responses and host tool/URI requests), discriminated by `type`."""
 
 
@@ -3121,6 +3132,15 @@ def parse_ask_selection_delta_event(value: object, path: str = "AskSelectionDelt
     )
 
 
+def parse_ask_selection_tool_event(value: object, path: str = "AskSelectionToolEvent") -> AskSelectionToolEvent:
+    payload = expect_object(value, path)
+    required(payload, "type", cast('Decoder[Literal["ask_selection_tool"]]', literal(frozenset({"ask_selection_tool"}))), path)
+    return AskSelectionToolEvent(
+        ask_id=required(payload, "askId", decode_str, path),
+        event=required(payload, "event", parse_ask_selection_tool_activity, path),
+    )
+
+
 def parse_command_output_event(value: object, path: str = "CommandOutputEvent") -> CommandOutputEvent:
     payload = expect_object(value, path)
     required(payload, "type", cast('Decoder[Literal["command_output"]]', literal(frozenset({"command_output"}))), path)
@@ -3440,6 +3460,10 @@ def parse_rpc_agent_event(value: object, path: str = "RpcAgentEvent") -> RpcAgen
     return dispatch("type", _RPC_AGENT_EVENT_CASES)(value, path)
 
 
+def parse_ask_selection_tool_activity(value: object, path: str = "AskSelectionToolActivity") -> AskSelectionToolActivity:
+    return dispatch("type", _ASK_SELECTION_TOOL_ACTIVITY_CASES)(value, path)
+
+
 def parse_notification(value: object, path: str = "notification") -> RpcNotification:
     """Decodes one unsolicited frame; a `type` this client does not model yields `UnknownNotification`."""
     payload = expect_object(value, path)
@@ -3491,6 +3515,13 @@ _RPC_AGENT_EVENT_CASES: Final[dict[str, Decoder[RpcAgentEvent]]] = {
 }
 
 
+_ASK_SELECTION_TOOL_ACTIVITY_CASES: Final[dict[str, Decoder[AskSelectionToolActivity]]] = {
+        "tool_execution_start": parse_tool_execution_start_event,
+        "tool_execution_update": parse_tool_execution_update_event,
+        "tool_execution_end": parse_tool_execution_end_event,
+}
+
+
 _RPC_NOTIFICATION_CASES: Final[dict[str, Decoder[RpcNotification]]] = {
         "ready": parse_ready_event,
         "prompt_result": parse_prompt_result_event,
@@ -3509,6 +3540,7 @@ _RPC_NOTIFICATION_CASES: Final[dict[str, Decoder[RpcNotification]]] = {
         "btw_delta": parse_btw_delta_event,
         "btw_record": parse_btw_record_event,
         "ask_selection_delta": parse_ask_selection_delta_event,
+        "ask_selection_tool": parse_ask_selection_tool_event,
         "command_output": parse_command_output_event,
         "session_info_update": parse_session_info_update_event,
         "config_update": parse_config_update_event,
@@ -4155,6 +4187,10 @@ class WireClient:
         """Subscribe to `ask_selection_delta`: Text appended to the answer of the running `ask_selection` question `askId`."""
         return self._listen("ask_selection_delta", listener)
 
+    def on_ask_selection_tool(self, listener: Callable[[AskSelectionToolEvent], None]) -> Callable[[], None]:
+        """Subscribe to `ask_selection_tool`: Tool execution progress and results for a running `ask_selection` question, separate from session events."""
+        return self._listen("ask_selection_tool", listener)
+
     def on_command_output(self, listener: Callable[[CommandOutputEvent], None]) -> Callable[[], None]:
         """Subscribe to `command_output`: Output of a builtin slash command."""
         return self._listen("command_output", listener)
@@ -4314,6 +4350,8 @@ __all__ = [
     "AskQuestion",
     "AskSelectionDeltaEvent",
     "AskSelectionResult",
+    "AskSelectionToolActivity",
+    "AskSelectionToolEvent",
     "AskSelectionTurn",
     "AskUiRequest",
     "AssistantContent",
@@ -4529,6 +4567,8 @@ __all__ = [
     "parse_ask_question",
     "parse_ask_selection_delta_event",
     "parse_ask_selection_result",
+    "parse_ask_selection_tool_activity",
+    "parse_ask_selection_tool_event",
     "parse_ask_selection_turn",
     "parse_ask_ui_request",
     "parse_assistant_content",

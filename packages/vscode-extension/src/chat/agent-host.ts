@@ -15,6 +15,7 @@ import type {
 	AgentMessage,
 	AskAnswer,
 	AskQuestion,
+	AskSelectionToolActivity,
 	ImageContent,
 	RpcNotification,
 	SessionState,
@@ -94,6 +95,7 @@ const NON_EVENT_FRAMES: Record<string, true> = {
 	rpc_frame_error: true,
 	skill_curation: true,
 	ask_selection_delta: true,
+	ask_selection_tool: true,
 };
 
 /** A prompt rewrite is one model call without tools; longer than this and something is stuck. */
@@ -259,8 +261,11 @@ export class AgentHost implements vscode.Disposable {
 	#cwd = "";
 	/** The session's skills can still be switched off (it has no message yet), as omp last reported. */
 	#skillsEditable = false;
-	/** Where the text of each running "Ask something" answer goes, by question id. */
-	readonly #askSelectionDeltas = new Map<string, (delta: string) => void>();
+	/** Side-question listeners stay scoped to their originating view and request. */
+	readonly #askSelectionListeners = new Map<
+		string,
+		{ onDelta: (delta: string) => void; onTool: (event: AskSelectionToolActivity) => void }
+	>();
 	readonly #onDidChange = new vscode.EventEmitter<AgentHost>();
 	/** Fires when the process, session, title, model, busy or settled state changes. */
 	readonly onDidChange = this.#onDidChange.event;
@@ -832,14 +837,15 @@ export class AgentHost implements vscode.Disposable {
 	async askSelection(
 		params: OmpParams<"ask_selection">,
 		onDelta: (delta: string) => void,
+		onTool: (event: AskSelectionToolActivity) => void,
 	): Promise<OmpResult<"ask_selection">> {
 		const process = this.#process;
 		if (!process?.running) throw new Error("MarIA Code is not running");
-		this.#askSelectionDeltas.set(params.askId, onDelta);
+		this.#askSelectionListeners.set(params.askId, { onDelta, onTool });
 		try {
 			return await process.request("ask_selection", params);
 		} finally {
-			this.#askSelectionDeltas.delete(params.askId);
+			this.#askSelectionListeners.delete(params.askId);
 		}
 	}
 
@@ -1296,7 +1302,10 @@ export class AgentHost implements vscode.Disposable {
 				);
 				break;
 			case "ask_selection_delta":
-				this.#askSelectionDeltas.get(frame.askId)?.(frame.delta);
+				this.#askSelectionListeners.get(frame.askId)?.onDelta(frame.delta);
+				break;
+			case "ask_selection_tool":
+				this.#askSelectionListeners.get(frame.askId)?.onTool(frame.event);
 				break;
 			case "subagent_lifecycle":
 				this.#subagents.applyLifecycle(frame.payload);

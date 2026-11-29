@@ -4,11 +4,11 @@
  *
  * A small chat beside the session: the excerpt (and the answer it comes from)
  * plus the questions asked so far go to the `ask` model role — the session's
- * model when unset — without the session's prompt, tools or history. Nothing
- * is recorded in the session, and on Unicaja's LiteLLM gateway the request
- * carries `"no-log": true` so the proxy keeps it out of its logs too.
+ * model when unset — with the session's instructions and enabled tools, but
+ * its own history. Nothing is recorded in the session, and each request to
+ * Unicaja's LiteLLM gateway carries `"no-log": true`.
  */
-import { type AssistantMessage, type Message, type Model, streamSimple } from "@oh-my-pi/pi-ai";
+import type { AssistantMessage, Message, Model, ProviderSessionState } from "@oh-my-pi/pi-ai";
 import {
 	type ConfiguredThinkingLevel,
 	concreteThinkingLevel,
@@ -16,13 +16,13 @@ import {
 	shouldDisableReasoning,
 	toReasoningEffort,
 } from "@oh-my-pi/pi-tui/thinking";
-import { prompt, Snowflake } from "@oh-my-pi/pi-utils";
+import { logger, prompt, Snowflake } from "@oh-my-pi/pi-utils";
 import { getModelMatchPreferences, resolveModelRoleValue } from "../../config/model-resolver";
 import type { Settings } from "../../config/settings";
 import askSelectionPrompt from "../../prompts/system/ask-selection.md" with { type: "text" };
 import type { AgentSession } from "../../session/agent-session";
 import { noLogPayload } from "../../utils/litellm-no-log";
-import type { RpcAskSelectionDeltaFrame, RpcAskSelectionTurn } from "./rpc-types";
+import type { RpcAskSelectionDeltaFrame, RpcAskSelectionToolFrame, RpcAskSelectionTurn } from "./rpc-types";
 
 export interface AskSelectionRequest {
 	/** Client-chosen id of this question; its deltas and cancellation use it. */
@@ -61,14 +61,24 @@ export function resolveAskSelectionModel(
 	return { model: resolved.model, thinkingLevel: resolved.thinkingLevel };
 }
 
-type AskSession = Pick<AgentSession, "model" | "thinkingLevel" | "settings" | "modelRegistry" | "sessionId">;
+type AskSession = Pick<
+	AgentSession,
+	| "model"
+	| "thinkingLevel"
+	| "settings"
+	| "modelRegistry"
+	| "sessionId"
+	| "agent"
+	| "createSideAgent"
+	| "registerSessionChangeCallback"
+>;
 
 export class RpcAskSelectionController {
 	readonly #session: AskSession;
-	readonly #output: (frame: RpcAskSelectionDeltaFrame) => void;
+	readonly #output: (frame: RpcAskSelectionDeltaFrame | RpcAskSelectionToolFrame) => void;
 	readonly #running = new Map<string, AbortController>();
 
-	constructor(session: AskSession, output: (frame: RpcAskSelectionDeltaFrame) => void) {
+	constructor(session: AskSession, output: (frame: RpcAskSelectionDeltaFrame | RpcAskSelectionToolFrame) => void) {
 		this.#session = session;
 		this.#output = output;
 	}
@@ -96,42 +106,70 @@ export class RpcAskSelectionController {
 			history.push({ role: "user", content: turn.question, timestamp: Date.now() });
 			history.push(answerMessage(model, turn.answer));
 		}
-		history.push({ role: "user", content: question, timestamp: Date.now() });
-
 		const abort = new AbortController();
-		this.#running.set(askId, abort);
-		try {
-			const stream = streamSimple(
+		const providerSessionState = new Map<string, ProviderSessionState>();
+		const parentSessionId = session.sessionId;
+		const sideSessionId = `${parentSessionId}:ask-selection:${Snowflake.next()}`;
+		const agent = session.createSideAgent({
+			initialState: {
+				systemPrompt: [
+					...session.agent.state.systemPrompt,
+					prompt.render(askSelectionPrompt, { selection, answer: request.answer?.trim() || undefined }),
+				],
 				model,
-				{
-					systemPrompt: [
-						prompt.render(askSelectionPrompt, { selection, answer: request.answer?.trim() || undefined }),
-					],
-					messages: history,
-				},
-				{
-					// Its own provider session: nothing is shared with the chat's conversation.
-					apiKey: session.modelRegistry.resolver(model, session.sessionId),
-					sessionId: `${session.sessionId}:ask-selection:${Snowflake.next()}`,
-					reasoning: toReasoningEffort(level),
-					disableReasoning: shouldDisableReasoning(level),
-					signal: abort.signal,
-					onPayload: payload => noLogPayload(payload, model),
-				},
-			);
-			let text = "";
-			for await (const event of stream) {
-				if (event.type === "text_delta") {
-					text += event.delta;
-					this.#output({ type: "ask_selection_delta", askId, delta: event.delta });
-				} else if (event.type === "error") {
-					if (abort.signal.aborted) throw new Error("Cancelled");
-					throw new Error(event.error.errorMessage || "The model returned an error");
-				}
+				thinkingLevel: toReasoningEffort(level),
+				disableReasoning: shouldDisableReasoning(level),
+				tools: [...session.agent.state.tools],
+				messages: history,
+			},
+			sessionId: sideSessionId,
+			providerSessionState,
+			getApiKey: requestModel => session.modelRegistry.resolver(requestModel, parentSessionId),
+			onPayload: (payload, requestModel) => noLogPayload(payload, requestModel),
+		});
+		agent.setMetadataResolver(provider => session.agent.metadataForProvider(provider));
+		let text = "";
+		const unsubscribe = agent.subscribe(event => {
+			if (
+				event.type === "tool_execution_start" ||
+				event.type === "tool_execution_update" ||
+				event.type === "tool_execution_end"
+			) {
+				this.#output({ type: "ask_selection_tool", askId, event });
+				return;
+			}
+			if (event.type !== "message_update" || event.assistantMessageEvent.type !== "text_delta") return;
+			const { delta } = event.assistantMessageEvent;
+			text += delta;
+			this.#output({ type: "ask_selection_delta", askId, delta });
+		});
+		const cancel = () => agent.abort();
+		abort.signal.addEventListener("abort", cancel, { once: true });
+		this.#running.set(askId, abort);
+		const unregisterSessionChange = session.registerSessionChangeCallback(() => abort.abort());
+		try {
+			await agent.prompt(question);
+			if (abort.signal.aborted) throw new Error("Cancelled");
+			if (agent.state.error) throw new Error(agent.state.error);
+			const last = agent.state.messages.at(-1);
+			if (last?.role === "assistant" && (last.stopReason === "error" || last.stopReason === "aborted")) {
+				throw new Error(last.errorMessage || "The model returned an error");
 			}
 			return { answer: text.trim(), model: `${model.provider}/${model.id}` };
 		} finally {
+			unregisterSessionChange();
+			agent.abort();
+			unsubscribe();
+			abort.signal.removeEventListener("abort", cancel);
 			this.#running.delete(askId);
+			for (const [providerKey, state] of providerSessionState) {
+				try {
+					state.close();
+				} catch (error) {
+					logger.warn("Failed to close ask-selection provider state", { providerKey, error: String(error) });
+				}
+			}
+			providerSessionState.clear();
 		}
 	}
 

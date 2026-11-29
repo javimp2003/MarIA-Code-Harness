@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-11-29
+
+### Fixed
+
+- "Ask something" can now use the chat's enabled tools to inspect the machine and search the web while keeping the selected excerpt and its follow-up conversation separate from the main chat.
+
+### Changed
+
+- "Ask something" now prioritizes checking facts on the web and shows live tool cards with expandable arguments, progress, results and errors.
+
+- The self-update button now sends a brief request to update the `omp` engine and VS Code extension, with the release link and a reminder to reload the VS Code window after a successful update.
+
 ## [0.48.1] - 2026-11-27
 
 ### Added

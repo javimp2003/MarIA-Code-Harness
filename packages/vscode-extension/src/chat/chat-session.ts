@@ -721,6 +721,7 @@ export class ChatSession implements vscode.Disposable, HostView {
 					const result = await this.#requireHost().askSelection(
 						{ askId, selection, answer, question, history },
 						delta => this.post({ type: "askSelectionDelta", askId, delta }),
+						event => this.post({ type: "askSelectionTool", askId, event }),
 					);
 					this.post({ type: "askSelectionDone", askId, answer: result.answer, model: result.model });
 				} catch (error) {

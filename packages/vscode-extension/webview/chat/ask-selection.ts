@@ -4,12 +4,13 @@
  * them on its `ask` model role, outside the session: nothing reaches the
  * transcript, and closing the window forgets the conversation.
  */
-import type { AskSelectionTurn, ChatRequest } from "../../src/protocol";
+import type { AskSelectionToolActivity, AskSelectionTurn, ChatRequest } from "../../src/protocol";
 import { h, iconButton } from "../dom";
 import { icon } from "../icons";
 import { setTooltip } from "../tooltip";
 import { handleMarkdownClick } from "./content";
 import { renderMarkdown } from "./markdown";
+import { ToolCard } from "./tools";
 
 type Post = (request: ChatRequest) => void;
 
@@ -24,6 +25,8 @@ interface Turn {
 	error?: string;
 	/** Where the answer (or its error) is shown. */
 	el: HTMLElement;
+	toolsEl: HTMLElement;
+	tools: Map<string, ToolCard>;
 }
 
 interface Running {
@@ -142,6 +145,41 @@ export class AskSelectionDialog {
 		});
 	}
 
+	/** Tool activity is scoped to the question that created it, including while text streams. */
+	tool(askId: string, event: AskSelectionToolActivity): void {
+		const running = this.#running;
+		if (running?.askId !== askId) return;
+		const stick = this.#log.scrollHeight - this.#log.scrollTop - this.#log.clientHeight < STICK_PX;
+		const { turn } = running;
+		let card = turn.tools.get(event.toolCallId);
+		if (!card) {
+			card = new ToolCard();
+			card.setCall(event.toolName, {});
+			turn.tools.set(event.toolCallId, card);
+			turn.toolsEl.append(card.element);
+		}
+		switch (event.type) {
+			case "tool_execution_start":
+				card.setCall(
+					event.toolName,
+					event.args && typeof event.args === "object" && !Array.isArray(event.args)
+						? (event.args as Record<string, unknown>)
+						: {},
+					event.intent,
+				);
+				card.setStatus("running");
+				break;
+			case "tool_execution_update":
+				card.setResult(event.partialResult);
+				break;
+			case "tool_execution_end":
+				card.setResult(event.result);
+				card.setStatus(running.stopped ? "interrupted" : event.isError ? "error" : "done");
+				break;
+		}
+		if (stick) this.#log.scrollTop = this.#log.scrollHeight;
+	}
+
 	/** The question `askId` ended with its whole `answer`, or with `error`. */
 	done(askId: string, answer: string | undefined, model: string | undefined, error: string | undefined): void {
 		const running = this.#running;
@@ -149,6 +187,9 @@ export class AskSelectionDialog {
 		cancelAnimationFrame(running.frame);
 		this.#running = undefined;
 		const { turn } = running;
+		for (const card of turn.tools.values()) {
+			if (card.status === "pending" || card.status === "running") card.setStatus("interrupted");
+		}
 		if (error) turn.error = running.stopped ? "Detenido." : error;
 		else turn.answer = answer ?? turn.answer;
 		if (model) {
@@ -178,9 +219,13 @@ export class AskSelectionDialog {
 			.map(turn => ({ question: turn.question, answer: turn.answer }));
 		const el = h("div", { className: "ask-selection-answer markdown" });
 		el.append(h("span", { className: "ask-selection-pending" }, "Pensando…"));
-		const turn: Turn = { question, answer: "", el };
+		const toolsEl = h("div", { className: "ask-selection-tools" });
+		const turn: Turn = { question, answer: "", el, toolsEl, tools: new Map() };
 		this.#turns.push(turn);
-		this.#log.append(h("div", { className: "ask-selection-question" }, question), el);
+		this.#log.append(
+			h("div", { className: "ask-selection-question" }, question),
+			h("div", { className: "ask-selection-turn" }, toolsEl, el),
+		);
 		this.#log.scrollTop = this.#log.scrollHeight;
 		const askId = `ask-${Date.now()}-${this.#nextId++}`;
 		this.#running = { askId, turn, frame: 0, stopped: false };

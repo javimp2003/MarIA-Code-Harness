@@ -816,6 +816,18 @@ export interface RpcAskSelectionDeltaFrame {
 	delta: string;
 }
 
+export type RpcAskSelectionToolActivity = Extract<
+	AgentSessionEvent,
+	{ type: "tool_execution_start" | "tool_execution_update" | "tool_execution_end" }
+>;
+
+/** Tool activity belonging only to the side question, never the main transcript. */
+export interface RpcAskSelectionToolFrame {
+	type: "ask_selection_tool";
+	askId: string;
+	event: RpcAskSelectionToolActivity;
+}
+
 // ============================================================================
 // Subagent Events (stdout)
 // ============================================================================

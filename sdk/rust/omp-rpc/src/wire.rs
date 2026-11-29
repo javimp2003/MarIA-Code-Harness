@@ -4555,6 +4555,52 @@ pub struct AskSelectionDeltaEvent {
 	pub delta: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum AskSelectionToolActivity {
+	ToolExecutionStart(ToolExecutionStartEvent),
+	ToolExecutionUpdate(ToolExecutionUpdateEvent),
+	ToolExecutionEnd(ToolExecutionEndEvent),
+}
+
+impl AskSelectionToolActivity {
+	/// Decodes from JSON, dispatching on `type`.
+	pub fn from_value(value: Value) -> Result<Self, serde_json::Error> {
+		let decode: fn(Value) -> Result<Self, serde_json::Error> = match value.get("type").and_then(Value::as_str) {
+			Some("tool_execution_start") => |value| serde_json::from_value(value).map(Self::ToolExecutionStart),
+			Some("tool_execution_update") => |value| serde_json::from_value(value).map(Self::ToolExecutionUpdate),
+			Some("tool_execution_end") => |value| serde_json::from_value(value).map(Self::ToolExecutionEnd),
+			other => {
+				return Err(serde_json::Error::custom(format!("unknown AskSelectionToolActivity type {other:?}")));
+			}
+		};
+		decode(value)
+	}
+}
+
+impl Serialize for AskSelectionToolActivity {
+	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		match self {
+			Self::ToolExecutionStart(member) => serialize_tagged(member, &[("type", "tool_execution_start")], serializer),
+			Self::ToolExecutionUpdate(member) => serialize_tagged(member, &[("type", "tool_execution_update")], serializer),
+			Self::ToolExecutionEnd(member) => serialize_tagged(member, &[("type", "tool_execution_end")], serializer),
+		}
+	}
+}
+
+impl<'de> Deserialize<'de> for AskSelectionToolActivity {
+	fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+		Self::from_value(Value::deserialize(deserializer)?).map_err(D::Error::custom)
+	}
+}
+
+/// Tool execution progress and results for a running `ask_selection` question, separate from session events.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AskSelectionToolEvent {
+	#[serde(rename = "askId")]
+	pub ask_id: String,
+	pub event: AskSelectionToolActivity,
+}
+
 /// Output of a builtin slash command.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommandOutputEvent {
@@ -5220,6 +5266,8 @@ pub enum RpcNotification {
 	BtwRecord(BtwRecordEvent),
 	/// Text appended to the answer of the running `ask_selection` question `askId`.
 	AskSelectionDelta(AskSelectionDeltaEvent),
+	/// Tool execution progress and results for a running `ask_selection` question, separate from session events.
+	AskSelectionTool(AskSelectionToolEvent),
 	/// Output of a builtin slash command.
 	CommandOutput(CommandOutputEvent),
 	/// A builtin slash command changed the session title.
@@ -5255,6 +5303,7 @@ impl RpcNotification {
 			Some("btw_delta") => |value| serde_json::from_value(value).map(Self::BtwDelta),
 			Some("btw_record") => |value| serde_json::from_value(value).map(Self::BtwRecord),
 			Some("ask_selection_delta") => |value| serde_json::from_value(value).map(Self::AskSelectionDelta),
+			Some("ask_selection_tool") => |value| serde_json::from_value(value).map(Self::AskSelectionTool),
 			Some("command_output") => |value| serde_json::from_value(value).map(Self::CommandOutput),
 			Some("session_info_update") => |value| serde_json::from_value(value).map(Self::SessionInfoUpdate),
 			Some("config_update") => |value| serde_json::from_value(value).map(Self::ConfigUpdate),
@@ -5286,6 +5335,7 @@ impl Serialize for RpcNotification {
 			Self::BtwDelta(member) => serialize_tagged(member, &[("type", "btw_delta")], serializer),
 			Self::BtwRecord(member) => serialize_tagged(member, &[("type", "btw_record")], serializer),
 			Self::AskSelectionDelta(member) => serialize_tagged(member, &[("type", "ask_selection_delta")], serializer),
+			Self::AskSelectionTool(member) => serialize_tagged(member, &[("type", "ask_selection_tool")], serializer),
 			Self::CommandOutput(member) => serialize_tagged(member, &[("type", "command_output")], serializer),
 			Self::SessionInfoUpdate(member) => serialize_tagged(member, &[("type", "session_info_update")], serializer),
 			Self::ConfigUpdate(member) => serialize_tagged(member, &[("type", "config_update")], serializer),
@@ -5321,7 +5371,7 @@ impl RpcServerFrame {
 		let decode: fn(Value) -> Result<Self, serde_json::Error> = match value.get("type").and_then(Value::as_str) {
 			Some("response") => |value| serde_json::from_value(value).map(Self::Response),
 			Some("host_tool_call" | "host_tool_cancel" | "host_uri_request" | "host_uri_cancel") => |value| serde_json::from_value(value).map(Self::RpcHostRequest),
-			Some("ready" | "prompt_result" | "session_settled" | "extension_error" | "extension_ui_request" | "available_commands_update" | "subagent_lifecycle" | "subagent_progress" | "subagent_event" | "live_phase" | "live_levels" | "live_transcript" | "live_end" | "dictation_state" | "btw_delta" | "btw_record" | "ask_selection_delta" | "command_output" | "session_info_update" | "config_update" | "rpc_frame_error" | "agent_start" | "agent_end" | "turn_start" | "turn_end" | "message_start" | "message_update" | "message_end" | "tool_execution_start" | "tool_execution_update" | "tool_stream_update" | "tool_execution_end" | "auto_compaction_start" | "auto_compaction_end" | "auto_retry_start" | "auto_retry_end" | "cache_warming_start" | "cache_warming_end" | "retry_fallback_applied" | "retry_fallback_succeeded" | "model_changed" | "config_warnings_changed" | "advisor_cost_changed" | "advisor_yielded" | "ttsr_triggered" | "todo_reminder" | "todo_auto_clear" | "irc_message" | "notice" | "thinking_level_changed" | "goal_updated" | "skill_curation" | "queue_update") => |value| serde_json::from_value(value).map(Self::RpcNotification),
+			Some("ready" | "prompt_result" | "session_settled" | "extension_error" | "extension_ui_request" | "available_commands_update" | "subagent_lifecycle" | "subagent_progress" | "subagent_event" | "live_phase" | "live_levels" | "live_transcript" | "live_end" | "dictation_state" | "btw_delta" | "btw_record" | "ask_selection_delta" | "ask_selection_tool" | "command_output" | "session_info_update" | "config_update" | "rpc_frame_error" | "agent_start" | "agent_end" | "turn_start" | "turn_end" | "message_start" | "message_update" | "message_end" | "tool_execution_start" | "tool_execution_update" | "tool_stream_update" | "tool_execution_end" | "auto_compaction_start" | "auto_compaction_end" | "auto_retry_start" | "auto_retry_end" | "cache_warming_start" | "cache_warming_end" | "retry_fallback_applied" | "retry_fallback_succeeded" | "model_changed" | "config_warnings_changed" | "advisor_cost_changed" | "advisor_yielded" | "ttsr_triggered" | "todo_reminder" | "todo_auto_clear" | "irc_message" | "notice" | "thinking_level_changed" | "goal_updated" | "skill_curation" | "queue_update") => |value| serde_json::from_value(value).map(Self::RpcNotification),
 			_ => |value| Ok(Self::Unknown(value)),
 		};
 		decode(value)

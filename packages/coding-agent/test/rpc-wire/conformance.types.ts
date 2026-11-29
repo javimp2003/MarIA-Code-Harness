@@ -27,6 +27,7 @@ import type {
 	RpcBtwDeltaFrame,
 	RpcBtwRecordFrame,
 	RpcAskSelectionDeltaFrame,
+	RpcAskSelectionToolFrame,
 	RpcAskSelectionTurn,
 	RpcEnhancePromptContext,
 	RpcEnhancePromptResult,
@@ -220,6 +221,7 @@ export type Frames = Assert<
 		btwDelta: Outbound<RpcBtwDeltaFrame, Wire.BtwDeltaEvent>;
 		btwRecord: Outbound<RpcBtwRecordFrame, Wire.BtwRecordEvent>;
 		askSelectionDelta: Outbound<RpcAskSelectionDeltaFrame, Wire.AskSelectionDeltaEvent>;
+		askSelectionTool: Outbound<RpcAskSelectionToolFrame, Wire.AskSelectionToolEvent>;
 		hostToolCall: Outbound<RpcHostToolCallRequest, Wire.HostToolCallRequest>;
 		hostToolCancel: Outbound<RpcHostToolCancelRequest, Wire.HostToolCancelRequest>;
 		hostUriRequest: Outbound<RpcHostUriRequest, Wire.HostUriRequest>;
