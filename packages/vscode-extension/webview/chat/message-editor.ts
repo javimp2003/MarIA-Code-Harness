@@ -39,11 +39,13 @@ export class MessageEditor {
 		});
 		this.#cancel = button("Cancel", "secondary-button", () => this.close());
 		this.#send = button("Send", "primary-button", () => this.#submit());
-		// Images of the message go along unchanged; show them so that is visible.
+		// The reply excerpt and images go along unchanged; keep them visible while editing.
+		const quote = message.querySelector(".bubble-quote")?.cloneNode(true) ?? null;
 		const thumbs = message.querySelector(".thumbs")?.cloneNode(true) ?? null;
 		this.#editor = h(
 			"div",
 			{ className: "message-editor" },
+			quote,
 			this.#input,
 			thumbs,
 			h("div", { className: "message-editor-actions" }, this.#cancel, this.#send),

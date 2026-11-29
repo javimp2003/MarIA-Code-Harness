@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.49.1] - 2026-11-29
+
+### Fixed
+
+- Editing a message sent with "Reply" keeps the quoted answer excerpt visible above the text field.
+
 ## [0.49.0] - 2026-11-29
 
 ### Fixed
