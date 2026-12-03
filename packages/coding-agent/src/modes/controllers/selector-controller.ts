@@ -1,6 +1,11 @@
 import { type AgentMessage, type AgentToolResult, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { CompactionOutcome } from "@oh-my-pi/pi-agent-core/compaction";
-import type { Model, PASTE_CODE_LOGIN_PROVIDERS as PasteCodeLoginProviders, UsageReport } from "@oh-my-pi/pi-ai";
+import type {
+	ImageContent,
+	Model,
+	PASTE_CODE_LOGIN_PROVIDERS as PasteCodeLoginProviders,
+	UsageReport,
+} from "@oh-my-pi/pi-ai";
 import type {
 	getOAuthCredentialProvider as GetOAuthCredentialProvider,
 	getOAuthProviders as GetOAuthProviders,
@@ -71,6 +76,7 @@ import { readSessionInfo, type SessionInfo } from "../../session/session-listing
 import { SessionManager } from "../../session/session-manager";
 import { loadPinnedSessionIds } from "../../session/session-pins";
 import { FileSessionStorage } from "../../session/session-storage";
+import { restoreDetachedDraft } from "../../slash-commands/helpers/draft";
 import { listLogoutAccounts, logoutCredential } from "../../slash-commands/helpers/logout";
 import type { LogoutAccount } from "@oh-my-pi/pi-tui/overlays/logout-account-selector";
 import { describeRedeemOutcome, toResetUsageAccounts } from "../../slash-commands/helpers/reset-usage";
@@ -188,7 +194,15 @@ function loadProviderAuthUi(): ProviderAuthUiModules {
 }
 
 /** Menus that open at most once: a repeat request focuses the open one. */
-type MenuKind = "settings" | "model-picker" | "model-hub" | "agents-dashboard" | "agent-hub" | "usage-dashboard";
+type SessionPickerMenuKind = "session-picker" | `session-import-${ForeignSessionSource}`;
+type MenuKind =
+	| "settings"
+	| "model-picker"
+	| "model-hub"
+	| "agents-dashboard"
+	| "agent-hub"
+	| "usage-dashboard"
+	| SessionPickerMenuKind;
 
 /** An open menu: registered when the request runs, filled once its component mounts. */
 interface OpenMenu {
@@ -206,6 +220,9 @@ export class SelectorController {
 	 * focuses it instead of stacking another menu on top.
 	 */
 	#openMenus = new Map<MenuKind, OpenMenu>();
+	// The draft sidecar stores text. Keep unsent image payloads local to this process.
+	#sessionDraftImages = new Map<string, ImageContent[]>();
+	#resumingSession = false;
 
 	constructor(private ctx: InteractiveModeContext) {}
 	/**
@@ -1723,6 +1740,29 @@ export class SelectorController {
 	}
 
 	async showSessionSelector(source?: ForeignSessionSource): Promise<void> {
+		const kind: SessionPickerMenuKind = source ? `session-import-${source}` : "session-picker";
+		if (this.#focusOpenMenu(kind)) return;
+		const menu = this.#claimMenu(kind);
+		try {
+			await this.#openSessionSelector(kind, menu, source);
+		} catch (error) {
+			this.ctx.showError(`Failed to open session picker: ${error instanceof Error ? error.message : String(error)}`);
+		} finally {
+			if (!menu.handle) this.#releaseMenu(kind, menu);
+		}
+	}
+
+	#sessionSwitchNotice(): string | undefined {
+		return this.ctx.session.isBusyForSessionSwitch
+			? "Sesión en marcha · consulta otras conversaciones y cambia al terminar"
+			: undefined;
+	}
+
+	async #openSessionSelector(
+		kind: SessionPickerMenuKind,
+		menu: OpenMenu,
+		source?: ForeignSessionSource,
+	): Promise<void> {
 		let sessions: SessionInfo[];
 		let onSelectSession: (session: SessionInfo) => Promise<boolean>;
 		let selectorOptions: SessionSelectorOptions<SessionInfo>;
@@ -1746,6 +1786,7 @@ export class SelectorController {
 			const foreignByPath = new Map(foreignSessions.map(session => [session.path, session]));
 			sessions = foreignSessions.map(foreignSessionInfoToSessionInfo);
 			onSelectSession = async session => {
+				if (this.#sessionSwitchNotice()) return false;
 				try {
 					await this.ctx.settings.flush();
 				} catch (error) {
@@ -1769,6 +1810,7 @@ export class SelectorController {
 				title: `Import ${sourceName} Session`,
 				scopeLabel: false,
 				showCwd: true,
+				resumeNotice: () => this.#sessionSwitchNotice(),
 			};
 		} else {
 			const [loadedSessions, pinnedIds] = await Promise.all([
@@ -1780,7 +1822,18 @@ export class SelectorController {
 			const historyMatcher = historyStorage
 				? (query: string) => historyStorage.matchingSessionIds(query)
 				: undefined;
-			onSelectSession = session => this.handleResumeSession(session.path);
+			// Use a live getter so detaching the active session updates the marker.
+			const currentSessionPath = () => this.ctx.sessionManager.getSessionFile?.() ?? undefined;
+			onSelectSession = async session => {
+				const currentPath = currentSessionPath();
+				if (
+					currentPath &&
+					(session.path === currentPath ||
+						normalizePathForComparison(session.path) === normalizePathForComparison(currentPath))
+				)
+					return true;
+				return this.handleResumeSession(session.path);
+			};
 			selectorOptions = {
 				onDelete: async (session: SessionInfo) => {
 					if (!(await this.#detachActiveSessionBeforeDeletion(session.path))) {
@@ -1789,6 +1842,7 @@ export class SelectorController {
 					const storage = new FileSessionStorage();
 					try {
 						await storage.deleteSessionWithArtifacts(session.path);
+						this.#sessionDraftImages.delete(session.id);
 						return true;
 					} catch (error) {
 						throw new Error(
@@ -1797,19 +1851,21 @@ export class SelectorController {
 						);
 					}
 				},
+				title: "Cambiar de sesión",
+				terminalPreview: true,
+				resumeNotice: () => this.#sessionSwitchNotice(),
 				historyMatcher,
 				loadAllSessions: () => SessionManager.listAllForPicker(),
 				pinnedIds,
-				// Live getter so detach/newSession stays accurate; tolerant of partial
-				// contexts and in-memory sessions (undefined file means no marker).
-				currentSessionPath: () => this.ctx.sessionManager.getSessionFile?.() ?? undefined,
+				currentSessionPath,
 			};
 		}
 
 		// Keep the fullscreen picker on the alternate buffer while a selected
 		// session is loaded and its transcript is rebuilt.
 		const done = () => {
-			overlayHandle?.hide();
+			menu.handle?.hide();
+			this.#releaseMenu(kind, menu);
 			this.focusActiveEditorArea();
 			this.ctx.ui.requestRender();
 		};
@@ -1845,15 +1901,18 @@ export class SelectorController {
 			},
 		);
 		selector.setOnRequestRender(() => this.ctx.ui.requestRender());
-		const overlayHandle = this.ctx.ui.showOverlay(selector, {
-			anchor: "top-left",
-			width: "100%",
-			maxHeight: "100%",
-			margin: 0,
-			fullscreen: true,
+		this.#mountMenu(menu, selector, () => {
+			const handle = this.ctx.ui.showOverlay(selector, {
+				anchor: "top-left",
+				width: "100%",
+				maxHeight: "100%",
+				margin: 0,
+				fullscreen: true,
+			});
+			this.ctx.ui.setFocus(selector);
+			this.ctx.ui.requestRender();
+			return handle;
 		});
-		this.ctx.ui.setFocus(selector);
-		this.ctx.ui.requestRender();
 	}
 
 	#refreshSessionTerminalTitle(): void {
@@ -1891,11 +1950,26 @@ export class SelectorController {
 	}
 
 	async handleResumeSession(sessionPath: string, options?: { settingsFlushed?: boolean }): Promise<boolean> {
+		if (this.#resumingSession) return false;
+		this.#resumingSession = true;
+		try {
+			return await this.#resumeSession(sessionPath, options?.settingsFlushed ?? false);
+		} finally {
+			this.#resumingSession = false;
+		}
+	}
+
+	async #resumeSession(sessionPath: string, settingsFlushed: boolean): Promise<boolean> {
+		const notice = this.#sessionSwitchNotice();
+		if (notice) {
+			this.ctx.showWarning(notice);
+			return false;
+		}
 		const previousCwd = this.ctx.sessionManager.getCwd();
 		// Flush pending settings writes before switching sessions so a save
 		// failure leaves the session, process project dir, and Settings in the
 		// source scope.
-		if (!options?.settingsFlushed) {
+		if (!settingsFlushed) {
 			try {
 				await this.ctx.settings.flush();
 			} catch (err) {
@@ -1905,13 +1979,45 @@ export class SelectorController {
 		}
 		const target = await this.#relocateFromRemovedWorktree(sessionPath);
 		if (!target) return false;
-		await this.ctx.prepareSessionSwitch();
-		this.ctx.resetObserverRegistry();
+		const { editor, sessionManager } = this.ctx;
+		const previousPath = sessionManager.getSessionFile();
+		const changingSession =
+			!previousPath || normalizePathForComparison(previousPath) !== normalizePathForComparison(target.sessionPath);
+		const draft = changingSession ? editor.getExpandedText() : "";
+		const images = draft.length > 0 ? [...editor.pendingImages] : [];
+		if (draft.length > 0 && !previousPath) {
+			this.ctx.showError("The current session has an unsent draft and session persistence is disabled.");
+			return false;
+		}
+
 		// AgentSession owns the transaction. It restores the complete source state
 		// if applying the target project's cwd fails, including in-memory sessions.
 		let modelFallbackWarning: string | undefined;
-		if (
-			(await this.ctx.session.switchSession(target.sessionPath, {
+		let sourceDraftId: string | undefined;
+		let detachedDraft = false;
+		let switched = false;
+		try {
+			if (draft.length > 0) {
+				const draftRevision = editor.textRevision;
+				try {
+					await sessionManager.saveDraft(draft);
+					sourceDraftId = sessionManager.getSessionId();
+				} catch (error) {
+					this.ctx.showError(
+						`Failed to save the current session draft: ${error instanceof Error ? error.message : String(error)}`,
+					);
+					return false;
+				}
+				if (editor.textRevision !== draftRevision) {
+					this.ctx.showStatus("The draft changed while saving. Select the session again to switch.");
+					return false;
+				}
+				editor.clearDraft();
+				detachedDraft = true;
+			}
+			await this.ctx.prepareSessionSwitch();
+			switched = await this.ctx.session.switchSession(target.sessionPath, {
+				requireIdle: true,
 				onCwdChange: async (newCwd, sourceCwd) => {
 					if (normalizePathForComparison(newCwd) === normalizePathForComparison(sourceCwd)) return true;
 					return this.ctx.applyCwdChange(newCwd);
@@ -1919,11 +2025,26 @@ export class SelectorController {
 				onModelFallback: warning => {
 					modelFallbackWarning = warning;
 				},
-			})) === false
-		) {
-			return false;
+			});
+		} finally {
+			if (!switched) {
+				if (detachedDraft) this.#restoreEditorDraft(draft, images);
+				if (sourceDraftId !== undefined) {
+					try {
+						await sessionManager.saveDraft("");
+					} catch (error) {
+						logger.warn("Failed to remove draft copy after cancelled session switch", { error: String(error) });
+					}
+				}
+			}
 		}
+		if (!switched) return false;
+		this.ctx.resetObserverRegistry();
 		this.ctx.clearTransientSessionUi();
+		if (changingSession) {
+			if (sourceDraftId !== undefined && images.length > 0) this.#sessionDraftImages.set(sourceDraftId, images);
+			await this.#restoreSessionDraft();
+		}
 		const newCwd = this.ctx.sessionManager.getCwd();
 		const movedProject = normalizePathForComparison(newCwd) !== normalizePathForComparison(previousCwd);
 		this.#refreshSessionTerminalTitle();
@@ -1941,6 +2062,25 @@ export class SelectorController {
 		);
 		if (modelFallbackWarning) this.ctx.showWarning(modelFallbackWarning);
 		return true;
+	}
+
+	#restoreEditorDraft(text: string, images?: ImageContent[]): void {
+		const editor = this.ctx.editor;
+		if (editor.getText()) restoreDetachedDraft(editor, text, images);
+		else editor.setDraft(text, images);
+	}
+
+	async #restoreSessionDraft(): Promise<void> {
+		const sessionId = this.ctx.sessionManager.getSessionId();
+		try {
+			const draft = await this.ctx.sessionManager.consumeDraft();
+			if (draft !== null) this.#restoreEditorDraft(draft, this.#sessionDraftImages.get(sessionId));
+			this.#sessionDraftImages.delete(sessionId);
+		} catch (error) {
+			this.ctx.showWarning(
+				`Could not restore the session draft: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
 	}
 
 	/**

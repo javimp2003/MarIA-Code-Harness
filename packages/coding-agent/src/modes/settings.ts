@@ -3,6 +3,7 @@ import type { Settings } from "../config/settings";
 import { formatKeyHint, formatKeyHints } from "@oh-my-pi/pi-tui/app-keybindings";
 import { cfgReadToolResultPreview } from "../tools/settings";
 import { MAGIC_KEYWORDS, type MagicKeywordId } from "./magic-keywords";
+import { MARIA_DARK_THEME, MARIA_LIGHT_THEME } from "./maria-welcome";
 import { TREE_FILTER_MODES } from "@oh-my-pi/pi-tui/overlays/tree-selector";
 import {
 	CONTEXT_LINE_MODE_VALUES,
@@ -59,7 +60,7 @@ export const cfgGitEnabled = register({
 export const cfgThemeDark = register({
 	id: "theme.dark",
 	type: "string",
-	default: "titanium",
+	default: MARIA_DARK_THEME,
 	ui: {
 		tab: "appearance",
 		group: "Theme",
@@ -73,7 +74,7 @@ effect(cfgThemeDark, name => setAutoThemeMapping("dark", name));
 export const cfgThemeLight = register({
 	id: "theme.light",
 	type: "string",
-	default: "light",
+	default: MARIA_LIGHT_THEME,
 	ui: {
 		tab: "appearance",
 		group: "Theme",
@@ -153,13 +154,18 @@ export const cfgStatusLinePreset = register({
 	id: "statusLine.preset",
 	type: "enum",
 	values: STATUS_LINE_PRESET_VALUES,
-	default: "default",
+	default: "maria",
 	ui: {
 		tab: "appearance",
 		group: "Status Line",
 		label: "Status Line Preset",
 		description: "Pre-built status line configurations",
 		options: [
+			{
+				value: "maria",
+				label: "MarIA Code",
+				description: "Model and folder on the left, session and context on the right",
+			},
 			{ value: "default", label: "Default", description: "Model, path, git, context, tokens, cost" },
 			{ value: "minimal", label: "Minimal", description: "Path and git only" },
 			{ value: "compact", label: "Compact", description: "Model, git, cost, context" },

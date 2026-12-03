@@ -900,6 +900,12 @@ export interface CreateAgentSessionOptions {
 	 */
 	tuiTranscript?: boolean;
 	/**
+	 * Advertise terminal rendering and settings URLs in the system prompt when
+	 * available. Set false to share the editor prompt while keeping those
+	 * capabilities available. Default: true.
+	 */
+	advertiseTerminalCapabilities?: boolean;
+	/**
 	 * Name the unnamed session from the operator's messages once each reply begins
 	 * (see `title.generator`). Only the interactive TUI sets this; ignored for subagents. Default: false.
 	 */
@@ -2195,8 +2201,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	// which rules are bucketed into this session at all.
 	const isSubagentSession = (options.taskDepth ?? 0) > 0 || Boolean(options.parentTaskPrefix);
 	const agentKind: AgentKind = isSubagentSession ? SUB_AGENT_RULE_NAME : MAIN_AGENT_RULE_NAME;
-	// Visuals (Mermaid, SVG figures, table charts) are drawn only in the top-level TUI transcript.
-	const tuiTranscript = options.tuiTranscript === true && !isSubagentSession;
+	const advertiseTerminalCapabilities = options.advertiseTerminalCapabilities !== false && !isSubagentSession;
+	const advertiseTerminalVisuals = advertiseTerminalCapabilities && options.tuiTranscript === true;
 	const resolvedAgentName = (options.agentName ?? agentKind).trim().toLowerCase();
 
 	// Discover rules and bucket them in one pass to avoid repeated scans over large rule sets.
@@ -4065,15 +4071,15 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				workspaceSnapshot,
 				memoryBackend: memoryBackend?.id,
 				securityEnabled: cfgSecurityEnabled.get(settings),
-				settingsApproval: toolSession.settingsApproval === true,
+				settingsApproval: advertiseTerminalCapabilities && toolSession.settingsApproval === true,
 				evalPreludes: toolSession.getAdvertisedEvalPreludes?.(),
 				model: getActiveModelString(),
 				includeModelInPrompt: cfgIncludeModelInPrompt.get(settings),
 				personality: agentKind === "sub" ? "none" : cfgPersonality.get(settings),
 				subagent: agentKind === "sub",
-				renderMermaid: tuiTranscript && cfgTuiRenderMermaid.get(settings),
-				renderSvg: tuiTranscript && cfgTuiRenderSvg.get(settings),
-				autoGraph: tuiTranscript && cfgTuiAutoGraph.get(settings) !== "off",
+				renderMermaid: advertiseTerminalVisuals && cfgTuiRenderMermaid.get(settings),
+				renderSvg: advertiseTerminalVisuals && cfgTuiRenderSvg.get(settings),
+				autoGraph: advertiseTerminalVisuals && cfgTuiAutoGraph.get(settings) !== "off",
 				reactions: agentKind === "main" && options.hasUI === true && cfgTuiReactions.get(settings),
 				activeRepoContext,
 			});

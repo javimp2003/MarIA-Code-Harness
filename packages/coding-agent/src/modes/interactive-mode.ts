@@ -264,6 +264,7 @@ import {
 } from "@oh-my-pi/pi-tui/prompt/composer";
 import { setMagicKeywords } from "@oh-my-pi/pi-tui/prompt/magic-keywords";
 import { MAGIC_KEYWORDS } from "./magic-keywords";
+import { MARIA_TEAM_COMMAND, MARIA_WELCOME } from "./maria-welcome";
 import { sharedComposerCache } from "@oh-my-pi/pi-tui/prompt/composer-cache";
 import { BtwController } from "./controllers/btw-controller";
 import { CleanseCommandController } from "./controllers/cleanse-command-controller";
@@ -1050,7 +1051,7 @@ function renderSubagentToolPreview(session: ObservableSession, width: number): s
 }
 
 /**
- * Build the anchored subagent HUD block: a bold accent "Subagents" header plus
+ * Build the anchored subagent HUD block: a live agent count plus
  * a bounded set of running-agent rows in the same `Id ⟨role⟩: description` shape
  * the inline task rows use (muted task preview when no description was given).
  * Layout mirrors the Todos HUD exactly: unindented header, then
@@ -1074,7 +1075,7 @@ export function renderSubagentHudLines(
 	// rows budgeted to the full terminal width would wrap.
 	const contentColumns = Math.max(0, columns - getPaddingX(1) * 2);
 	const layout = layoutPinnedHud(running.length, expanded);
-	const dot = theme.styledSymbol("status.done", "accent");
+	const dot = theme.styledSymbol("status.pending", "accent");
 	const items = running.slice(0, layout.itemRows);
 	const showModelBadge = isFeedModelBadgeEnabled();
 	const outerIndent = " ";
@@ -1085,16 +1086,21 @@ export function renderSubagentHudLines(
 			expanded: true,
 			renderItem: (session, context) => {
 				const rowWidth = Math.max(0, contentColumns - visibleWidth(outerIndent) - (context.prefixWidth ?? 0));
+				const tool = !livePreview && rowWidth >= 48 ? session.progress?.currentTool : undefined;
+				const toolBadge = tool
+					? `${theme.sep.dot}${theme.fg("success", truncateToWidth(replaceTabs(tool), 18))}`
+					: "";
+				const labelWidth = rowWidth - visibleWidth(toolBadge);
 				const role = session.agent ?? session.progress?.agent;
 				const displayId = truncateToWidth(
 					formatTaskId(session.id),
-					Math.max(0, rowWidth - visibleWidth(`${dot} `)),
+					Math.max(0, labelWidth - visibleWidth(`${dot} `)),
 				);
 				const badge = truncateToWidth(
 					agentTypeBadge(role, theme),
-					Math.max(0, rowWidth - visibleWidth(`${dot} ${displayId}`)),
+					Math.max(0, labelWidth - visibleWidth(`${dot} ${displayId}`)),
 				);
-				const titleBudget = Math.max(0, rowWidth - visibleWidth(`${dot} ${displayId}${badge}`));
+				const titleBudget = Math.max(0, labelWidth - visibleWidth(`${dot} ${displayId}${badge}`));
 				const modelBadge = showModelBadge
 					? formatFeedModelBadge(
 							session.progress?.resolvedModelIdentity ?? session.progress?.resolvedModel,
@@ -1110,7 +1116,7 @@ export function renderSubagentHudLines(
 				const distinctDescription =
 					description && !labelEchoesHandle(session.id, description) ? description : undefined;
 				if (distinctDescription) {
-					const budget = Math.max(0, rowWidth - visibleWidth(line) - visibleWidth(": "));
+					const budget = Math.max(0, labelWidth - visibleWidth(line) - visibleWidth(": "));
 					const formatted = replaceTabs(distinctDescription).replace(/\s*[\r\n]+\s*/g, " ↵ ");
 					if (budget > 0) {
 						line += `${theme.fg("accent", ":")} ${theme.fg("accent", truncateToWidth(formatted, budget))}`;
@@ -1121,11 +1127,11 @@ export function renderSubagentHudLines(
 					const taskPreview = session.progress?.task?.trim();
 					if (taskPreview && !labelEchoesHandle(session.id, taskPreview)) {
 						const formatted = replaceTabs(taskPreview).replace(/\s*[\r\n]+\s*/g, " ↵ ");
-						const budget = Math.min(TRUNCATE_LENGTHS.SHORT, Math.max(0, rowWidth - visibleWidth(line) - 1));
+						const budget = Math.min(TRUNCATE_LENGTHS.SHORT, Math.max(0, labelWidth - visibleWidth(line) - 1));
 						if (budget > 0) line += ` ${theme.fg("muted", truncateToWidth(formatted, budget))}`;
 					}
 				}
-				const head = truncateToWidth(line, rowWidth, "");
+				const head = truncateToWidth(line, labelWidth, "") + toolBadge;
 				const preview = livePreview ? renderSubagentToolPreview(session, rowWidth) : undefined;
 				itemLineCounts.set(session, preview ? 2 : 1);
 				return preview ? [head, preview] : head;
@@ -1158,12 +1164,10 @@ export function renderSubagentHudLines(
 		);
 		cursor += count;
 	}
-	return [
-		"",
-		truncateToWidth(theme.bold(theme.fg("accent", "Subagents")), contentColumns),
-		...itemLines,
-		...toggleRow,
-	];
+	const count = running.length === 1 ? "1 activo" : `${running.length} activos`;
+	const header = theme.bold(theme.fg("accent", `Equipo · ${count}`));
+	const hint = theme.fg("muted", `  /${MARIA_TEAM_COMMAND}`);
+	return ["", truncateToWidth(header + hint, contentColumns), ...itemLines, ...toggleRow];
 }
 
 const CTRL_L_APPEARANCE_RESPONSE_DEADLINE_MS = 2000;
@@ -1665,6 +1669,10 @@ export class InteractiveMode implements InteractiveModeContext {
 		return this.composer.scrollTranscriptPage(direction);
 	}
 
+	followTranscript(): boolean {
+		return this.composer.followTranscript();
+	}
+
 	beginTextSelection(row: number, col: number): boolean {
 		return this.composer.beginSelection(row, col);
 	}
@@ -1783,6 +1791,7 @@ export class InteractiveMode implements InteractiveModeContext {
 			new Composer({
 				preferences,
 				welcome: { version },
+				welcomePresentation: MARIA_WELCOME,
 			});
 		this.composer.setPreferences(preferences);
 		this.ui = this.composer.ui;

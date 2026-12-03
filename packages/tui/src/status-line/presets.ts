@@ -2,6 +2,16 @@ import { CUSTOM_STATUS_LINE_DEFAULTS } from "./schema";
 import type { PresetDef, StatusLinePreset } from "./types";
 
 export const STATUS_LINE_PRESETS: Record<StatusLinePreset, PresetDef> = {
+	maria: {
+		leftSegments: ["pi", "vim", "model", "path", "mode", "collab", "stream"],
+		rightSegments: ["session_name", "git", "pr", "cost", "context_pct"],
+		separator: "pipe",
+		segmentOptions: {
+			model: { showThinkingLevel: true },
+			path: { abbreviate: true, maxLength: 32, stripWorkPrefix: true },
+			git: { showBranch: true, showStaged: true, showUnstaged: true, showUntracked: true },
+		},
+	},
 	default: {
 		leftSegments: ["pi", "vim", "model", "mode", "collab", "stream", "path", "git", "pr", "context_pct", "cost"],
 		rightSegments: ["session_name"],

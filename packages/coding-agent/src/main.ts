@@ -2217,7 +2217,7 @@ export async function runRootCommand(
 		sessionOptions.hasUI = isInteractive || mode === "rpc-ui";
 		sessionOptions.allowSessionModelFallback = isInteractive;
 		sessionOptions.settingsApproval = isInteractive;
-		sessionOptions.tuiTranscript = isInteractive;
+		sessionOptions.advertiseTerminalCapabilities = false;
 		sessionOptions.autoTitle =
 			isInteractive || (Boolean($env.PI_RPC_AUTO_TITLE) && (mode === "rpc" || mode === "rpc-ui" || mode === "acp"));
 		sessionOptions.settings = settingsInstance;

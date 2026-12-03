@@ -1,6 +1,7 @@
 import { clearSubmittedText } from "./helpers/draft";
 import { getOAuthProviders } from "@oh-my-pi/pi-ai/oauth";
 import { journalJudgmentUsage, resolveJudge, sharedJudgmentCache } from "../judgment";
+import { MARIA_TEAM_COMMAND } from "../modes/maria-welcome";
 import type { AgentSession } from "../session/agent-session";
 import type { SessionOAuthAccountList } from "../session/agent-session-types";
 import {
@@ -592,10 +593,11 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 	},
 	{
 		name: "hub",
+		aliases: [MARIA_TEAM_COMMAND],
 		icon: "agents",
-		description: "Open the live Agent Hub",
-		handleTui: (_command, runtime) => {
-			runtime.ctx.showAgentHub({ initialSection: "activity" });
+		description: "Ver los agentes en directo y su actividad",
+		handleTui: (command, runtime) => {
+			runtime.ctx.showAgentHub({ initialSection: command.name === MARIA_TEAM_COMMAND ? "agents" : "activity" });
 			clearSubmittedText(runtime);
 		},
 	},

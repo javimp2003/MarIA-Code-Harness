@@ -5,6 +5,7 @@ import { fuzzyFind } from "@oh-my-pi/pi-natives";
 import { getProjectDir } from "@oh-my-pi/pi-utils";
 
 const PATH_DELIMITERS = new Set([" ", "\t", '"', "'", "="]);
+const EXPLICIT_LOCAL_PATH_PREFIX = process.platform === "win32" ? /^(?:\.{1,2}|~)[\\/]/ : /^(?:\.{1,2}|~)\//;
 
 /**
  * How long an `@` fuzzy search may run before the immediate-directory prefix
@@ -45,6 +46,10 @@ function findLastDelimiter(text: string): number {
 		}
 	}
 	return -1;
+}
+
+function trailingPathPrefix(text: string): string {
+	return text.slice(findLastDelimiter(text) + 1);
 }
 
 function findUnclosedQuoteStart(text: string): number | null {
@@ -117,6 +122,13 @@ function parsePathPrefix(prefix: string): { rawPrefix: string; isAtPrefix: boole
 		return { rawPrefix: prefix.slice(1), isAtPrefix: true, isQuotedPrefix: false };
 	}
 	return { rawPrefix: prefix, isAtPrefix: false, isQuotedPrefix: false };
+}
+
+export function hasExplicitLocalPathPrefix(text: string): boolean {
+	const quotedPrefix = text.includes('"') ? extractQuotedPrefix(text) : null;
+	return EXPLICIT_LOCAL_PATH_PREFIX.test(
+		quotedPrefix ? parsePathPrefix(quotedPrefix).rawPrefix : trailingPathPrefix(text),
+	);
 }
 
 /**
@@ -920,8 +932,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 			return quotedPrefix;
 		}
 
-		const lastDelimiterIndex = findLastDelimiter(text);
-		const pathPrefix = lastDelimiterIndex === -1 ? text : text.slice(lastDelimiterIndex + 1);
+		const pathPrefix = trailingPathPrefix(text);
 
 		// For forced extraction (Tab key), always return something
 		if (forceExtract) {
@@ -932,9 +943,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		// tokens remain available through explicit Tab completion.
 		if (
 			pathPrefix.startsWith("/") ||
-			pathPrefix.startsWith("./") ||
-			pathPrefix.startsWith("../") ||
-			pathPrefix.startsWith("~/") ||
+			EXPLICIT_LOCAL_PATH_PREFIX.test(pathPrefix) ||
 			// Windows drive-absolute paths (C:/Users, C:\Users).
 			/^[A-Za-z]:[\\/]/.test(pathPrefix)
 		) {

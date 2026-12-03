@@ -79,4 +79,23 @@ describe("SessionManager draft", () => {
 		await session.saveDraft("ignored");
 		expect(await session.consumeDraft()).toBeNull();
 	});
+
+	it("lists a saved draft before the first turn without exposing its text", async () => {
+		using tempDir = TempDir.createSync("@pi-session-picker-draft-");
+		const session = SessionManager.create(tempDir.path(), tempDir.path());
+		const empty = SessionManager.create(tempDir.path(), tempDir.path());
+		try {
+			await empty.ensureOnDisk();
+			await session.saveDraft("Private unsent text");
+			const listed = await SessionManager.listForPicker(tempDir.path(), tempDir.path());
+			expect(listed.map(item => item.id)).toEqual([session.getSessionId()]);
+			expect(listed[0]?.firstMessage).toBe("Unsent draft");
+			expect(JSON.stringify(listed)).not.toContain("Private unsent text");
+			expect(await session.consumeDraft()).toBe("Private unsent text");
+			expect(await SessionManager.listForPicker(tempDir.path(), tempDir.path())).toEqual([]);
+		} finally {
+			await session.close();
+			await empty.close();
+		}
+	});
 });
