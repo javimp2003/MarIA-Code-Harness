@@ -4,15 +4,15 @@
 
 ### Added
 
-- Added `/equipo`, a compact live agent count with current tools, and a session picker preview that lets you browse saved conversations while work continues.
+- Added `/equipo`, a compact live agent count with current tools, and a session picker preview that lets you browse saved conversations while work continues ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
-- Added MarIA's Nocturna and Clara themes based on Unicaja's green and petrol blue, a framed welcome with direct shortcuts, an action menu with aligned commands, and a status line that separates the working directory from session metrics.
+- Added MarIA's Nocturna and Clara themes based on Unicaja's green and petrol blue, a framed welcome with direct shortcuts, an action menu with aligned commands, and a status line that separates the working directory from session metrics ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
-- Added a compact MarIA Code welcome and a Spanish `/ayuda` menu for sessions, models, settings, sign-in, and keyboard shortcuts.
+- Added a compact MarIA Code welcome and a Spanish `/ayuda` menu for sessions, models, settings, sign-in, and keyboard shortcuts ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
-- Added Alt+Shift+R to open the session picker from the editor.
+- Added Alt+Shift+R to open the session picker from the editor ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
-- Added Ctrl+End to jump to the latest response and follow new output while Pinned Input is enabled.
+- Added Ctrl+End to jump to the latest response and follow new output while Pinned Input is enabled ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
 - Added visual-host MCP management over RPC, with profile-aware configuration, connection checks and live tool reloads; credentials entered through the form remain literal.
 
@@ -66,9 +66,9 @@
 
 ### Changed
 
-- On Windows, the text prediction service exits after one minute without requests and restarts automatically when needed, freeing memory while the CLI is idle.
+- On Windows, the text prediction service exits after one minute without requests and restarts automatically when needed, freeing memory while the CLI is idle ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
-- The interactive CLI now uses the same base system prompt as the VS Code extension when opened with the same project and configuration.
+- The interactive CLI now uses the same base system prompt as the VS Code extension when opened with the same project and configuration ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
 - "Ask something" now prioritizes web verification with primary sources for factual and technical questions, and streams tool activity to visual hosts.
 
@@ -112,9 +112,9 @@
 - The `bash` tool now runs on pi's own bash 5.3 engine (replacing brush) with the v18.18.9 native runtime: per-run stdio, EXIT traps, `env -i`, `timeout`/`nohup`/`git` as shell tools, and native filesystem/search performance work; the old filesystem scan cache invalidation hook is gone, and SIXEL encodes take the terminal background colour (upstream 44711a78c1 and the v18.18.9 `crates/` + `packages/natives` sync, N-45/N-46/N-47)
 ### Fixed
 
-- Switching sessions in the terminal saves the outgoing draft and restores the selected session's draft. Unsent images stay attached while the CLI is open.
+- Switching sessions in the terminal saves the outgoing draft and restores the selected session's draft. Unsent images stay attached while the CLI is open ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
-- Selecting the current session in the session picker returns to it without interrupting or reloading it.
+- Selecting the current session in the session picker returns to it without interrupting or reloading it ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
 - "Ask something" can now use the chat's enabled tools to inspect local files, run commands and search the web, while keeping its conversation separate.
 

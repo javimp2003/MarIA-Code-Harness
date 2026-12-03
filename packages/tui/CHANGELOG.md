@@ -4,7 +4,7 @@
 
 ### Added
 
-- Added optional compact welcome text for apps that want to show a title, an instruction, and a command when opening the terminal.
+- Added optional compact welcome text for apps that want to show a title, an instruction, and a command when opening the terminal ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
 - Added the `pinnedInput` composer preference: the chrome below the transcript owns the bottom rows and the header plus transcript render through `TranscriptContainer.renderScrollWindow()` into a scrollable window above it, driven by `Composer.scrollTranscript()`, `scrollTranscriptPage()`, and `followTranscript()`; nothing retires to native scrollback until the shutdown flush ([#1155](https://github.com/can1357/oh-my-pi/issues/1155))
 - Added pinned-layout mouse selection: `Composer.beginSelection()`, `extendSelection()`, and `finishSelection()` select over the transcript window (in content rows, scrolling at its edges and pinning it under the selection via `renderScrollWindow(..., pin)`) or the chrome below it and paint the range in reverse video; a released selection stays held until `takeSelection()` returns its text or `clearSelection()` drops it (`hasSelection`). Helpers live in `prompt/text-selection`
@@ -18,7 +18,7 @@
 
 ### Fixed
 
-- Typing an explicit relative or home path now shows file suggestions without pressing Tab, including paths with backslashes on Windows.
+- Typing an explicit relative or home path now shows file suggestions without pressing Tab, including paths with backslashes on Windows ([#7](https://github.com/javimp2003/MarIA-Code-Harness/pull/7) by [@ManoloMB](https://github.com/ManoloMB)).
 
 - Improved responsiveness when placing assistant text after tool calls in long transcripts ([#12178](https://github.com/can1357/oh-my-pi/issues/12178), [#14344](https://github.com/can1357/oh-my-pi/pull/14344) by [@F0Rextasy](https://github.com/F0Rextasy), [#15353](https://github.com/can1357/oh-my-pi/pull/15353) by [@iliaal](https://github.com/iliaal)).
 
