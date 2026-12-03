@@ -2,6 +2,10 @@
 
 Run `/hotkeys` inside an `omp` session for the built-in shortcut reference. Application-action rows reflect remaps loaded from disk; navigation/editing examples use fixed chords. This is not an inventory of extension-registered shortcuts.
 
+In MarIA Code, type `/ayuda` (or `/help`) to find the shortcut reference and open common actions. Use the arrow keys to pick an action, Enter to open it, and Esc to return to the conversation. The menu shows the command you can type directly next time.
+
+Use `/equipo` or Alt+A to inspect the agents in the current conversation. Use `/sesiones` or Alt+Shift+R to browse saved conversations and preview their recent history. Enter switches to the selected conversation once the current turn and its pending work have finished.
+
 Base editor, input, and selector actions use `tui.editor.*`, `tui.input.*`, and `tui.select.*`; application actions use `app.*`. Definitions live in `packages/tui/src/keybindings.ts` and `packages/tui/src/app-keybindings.ts`.
 
 ## Customize keybindings
@@ -34,6 +38,7 @@ app.history.search: []
 | `app.model.select`           | `Alt+M`                                                               | Open the model selector and set roles                                                                                                                                                |
 | `app.plan.toggle`            | `Alt+Shift+P`                                                         | Toggle plan mode                                                                                                                                                                     |
 | `app.history.search`         | `Ctrl+R`                                                              | Search prompt history                                                                                                                                                                |
+| `app.session.resume`         | `Alt+Shift+R`                                                         | Open the session picker from the editor                                                                                                                                               |
 | `app.tools.expand`           | `Ctrl+O`                                                              | Toggle tool-output expansion                                                                                                                                                         |
 | `app.tools.toggleVisibility` | `Ctrl+Shift+O`                                                        | Show or hide tool activity                                                                                                                                                           |
 | `app.thinking.toggle`        | `Ctrl+T`                                                              | Toggle thinking-block visibility                                                                                                                                                     |
@@ -52,6 +57,7 @@ app.history.search: []
 | `app.live.toggle`            | `Ctrl+L`                                                              | Start or stop live voice mode (same as `/live`)                                                                                                                                      |
 | `app.transcript.scrollUp`    | `Shift+PageUp`                                                        | Scroll the conversation up a page while `tui.pinnedInput` is on                                                                                                                      |
 | `app.transcript.scrollDown`  | `Shift+PageDown`                                                      | Scroll the conversation down a page while `tui.pinnedInput` is on; reaching the bottom resumes following new output                                                                  |
+| `app.transcript.follow`      | `Ctrl+End`                                                            | Jump to the latest conversation output and resume following it while `tui.pinnedInput` is on                                                                                          |
 | `app.agents.hub`             | `Alt+A`                                                               | [Open the Agent Hub](./agent-hub.md)                                                                                                                                                 |
 
 To disable push-to-talk while keeping speech-to-text available through a separate toggle binding:

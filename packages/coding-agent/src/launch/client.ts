@@ -491,18 +491,18 @@ export async function daemonClientForProject(projectDir: string): Promise<Daemon
 	return sharedDaemonClient(`project:${canonical}`, () => createDaemonBrokerClient(canonical));
 }
 
-/** Get the process-shared client that leases one profile-independent, machine-global daemon broker. */
-export async function daemonClientForGlobal(service: string): Promise<DaemonBrokerClient> {
+/** Lease a machine-global broker. Unshared clients must be closed by the caller. */
+export async function daemonClientForGlobal(
+	service: string,
+	options: { shared?: boolean } = {},
+): Promise<DaemonBrokerClient> {
 	const runtimeDir = getGlobalDaemonRuntimeDir(service);
 	// Canonicalize only after creation so the first caller and later callers
 	// derive the same Windows pipe key even when an ancestor is a symlink.
 	await fs.mkdir(runtimeDir, { recursive: true, mode: 0o700 });
 	const canonical = await fs.realpath(runtimeDir);
-	return sharedDaemonClient(`global:${canonical}`, () =>
-		createDaemonBrokerClient(canonical, {
-			runtimeDir: canonical,
-		}),
-	);
+	const create = () => createDaemonBrokerClient(canonical, { runtimeDir: canonical });
+	return options.shared === false ? create() : sharedDaemonClient(`global:${canonical}`, create);
 }
 
 /** Close every project and machine-global broker connection held by this omp process. */

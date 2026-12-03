@@ -13,6 +13,7 @@ import {
 import { setMagicKeywords } from "@oh-my-pi/pi-tui/prompt/magic-keywords";
 import { initThemeSync } from "@oh-my-pi/pi-tui/theme";
 import { MAGIC_KEYWORDS } from "./magic-keywords";
+import { MARIA_DARK_THEME, MARIA_LIGHT_THEME, MARIA_WELCOME } from "./maria-welcome";
 
 /** Inputs available at the CLI prepaint boundary before command modules load. */
 export interface PrepaintComposerOptions {
@@ -72,7 +73,12 @@ export function beginStartupComposer(options: PrepaintComposerOptions = {}): voi
 	const cache = options.cache === false ? undefined : sharedComposerCache();
 	const cached = cache ? cache.read(cwd) : { preferences: undefined, theme: undefined, status: undefined };
 	const theme = { ...cached.theme, ...options.theme };
-	initThemeSync(theme.symbolPreset, theme.colorBlindMode, theme.darkTheme, theme.lightTheme);
+	initThemeSync(
+		theme.symbolPreset,
+		theme.colorBlindMode,
+		theme.darkTheme ?? MARIA_DARK_THEME,
+		theme.lightTheme ?? MARIA_LIGHT_THEME,
+	);
 	setMagicKeywords(MAGIC_KEYWORDS);
 	const preferences = { ...COMPOSER_DEFAULTS, ...cached.preferences, ...options.preferences };
 	const welcome: ComposerWelcomeUpdate = { version: options.version ?? "" };
@@ -82,6 +88,7 @@ export function beginStartupComposer(options: PrepaintComposerOptions = {}): voi
 		now: options.now,
 		preferences,
 		welcome,
+		welcomePresentation: MARIA_WELCOME,
 		status: cached.status,
 	});
 	try {

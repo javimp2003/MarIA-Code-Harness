@@ -24,7 +24,7 @@ import { postmortem } from "@oh-my-pi/pi-utils";
 import { CustomEditor } from "./custom-editor";
 import type { WordCompletionMethod } from "./word-completion";
 import { type AnimationFrame, TranscriptContainer } from "../chrome/transcript-container";
-import { WelcomeComponent } from "./welcome";
+import { WelcomeComponent, type WelcomePresentation } from "./welcome";
 import { ensureThemeSync, getEditorTheme, theme } from "../theme/theme";
 import { orderSelection, paintSelection, type SelectionPoint, selectedText } from "./text-selection";
 
@@ -98,6 +98,7 @@ export interface ComposerOptions {
 	readonly tuiOptions?: TUIOptions;
 	readonly preferences?: Partial<ComposerPreferences>;
 	readonly welcome?: ComposerWelcomeUpdate;
+	readonly welcomePresentation?: WelcomePresentation;
 	readonly status?: ComposerStatusCache;
 	readonly exit?: (code: number) => void;
 	readonly now?: () => number;
@@ -226,6 +227,7 @@ export class Composer implements TerminalFrameProvider, NativeSurfaceProvider {
 	readonly #now: () => number;
 	#preferences: ComposerPreferences;
 	#welcome: WelcomeComponent | undefined;
+	readonly #welcomePresentation: WelcomePresentation | undefined;
 	#version = "";
 	#headerBefore: readonly Component[] = [];
 	#headerAfter: readonly Component[] = [];
@@ -342,6 +344,7 @@ export class Composer implements TerminalFrameProvider, NativeSurfaceProvider {
 		this.#exit = options.exit ?? (code => postmortem.exitProcess(code));
 		this.#now = options.now ?? Date.now;
 		this.#preferences = { ...COMPOSER_DEFAULTS, ...options.preferences };
+		this.#welcomePresentation = options.welcomePresentation;
 		this.#applyWelcomeUpdate(options.welcome ?? {});
 
 		this.ui = new TUI(
@@ -686,12 +689,15 @@ export class Composer implements TerminalFrameProvider, NativeSurfaceProvider {
 		return this.scrollTranscript(direction * Math.max(1, this.#scrollCapacity - PAGE_SCROLL_OVERLAP));
 	}
 
-	/** Jump the pinned-input transcript window back to the newest rows and follow them. */
-	followTranscript(): void {
-		if (this.#scrollAnchor === undefined && this.#scrollDelta === 0) return;
-		this.#scrollAnchor = undefined;
-		this.#scrollDelta = 0;
-		this.ui.requestRender();
+	/** Jump to the newest rows; returns false when the pinned transcript is unavailable. */
+	followTranscript(): boolean {
+		if (!this.#preferences.pinnedInput || this.#stopped) return false;
+		if (this.#scrollAnchor !== undefined || this.#scrollDelta !== 0) {
+			this.#scrollAnchor = undefined;
+			this.#scrollDelta = 0;
+			this.ui.requestRender();
+		}
+		return true;
 	}
 
 	/**
@@ -1307,7 +1313,7 @@ export class Composer implements TerminalFrameProvider, NativeSurfaceProvider {
 	}
 
 	#ensureWelcome(): void {
-		this.#welcome ??= new WelcomeComponent(this.#version);
+		this.#welcome ??= new WelcomeComponent(this.#version, this.#welcomePresentation);
 	}
 
 	#rebuildHeader(): void {

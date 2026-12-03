@@ -104,6 +104,26 @@ describe("WelcomeComponent", () => {
 		expect(text(49)).toContain("v1.0.0");
 	});
 
+	it("keeps the first command visible when a branded welcome collapses to a narrow ASCII terminal", () => {
+		const presentation = {
+			title: "MarIA Code",
+			instruction: "Escribe un mensaje para empezar.",
+			actions: [
+				{ command: "/ayuda", label: "Acciones" },
+				{ command: "/resume", label: "Sesiones" },
+				{ command: "/switch", label: "Modelo" },
+			],
+		};
+		const wide = new WelcomeComponent("18.9.1", presentation).render(86).map(row => Bun.stripANSI(row));
+		expect(wide.some(row => row.includes("/ayuda") && row.includes("/resume") && row.includes("/switch"))).toBe(true);
+
+		vi.spyOn(theme, "getSymbolPreset").mockReturnValue("ascii");
+		const narrow = new WelcomeComponent("18.9.1", presentation).render(24).map(row => Bun.stripANSI(row));
+		expect(narrow.every(row => visibleWidth(row) <= 24)).toBe(true);
+		expect(narrow.join("\n")).toContain("/ayuda");
+		expect(narrow.join("\n")).not.toMatch(/[▀▄█─│╭╮╰╯]/);
+	});
+
 	it("sets the version under the wordmark while the lockup fits, else keeps the logo alone", () => {
 		const rows = (columns: number) => new WelcomeComponent("1.0.0").render(columns).map(row => Bun.stripANSI(row));
 

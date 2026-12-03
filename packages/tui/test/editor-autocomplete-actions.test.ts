@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -28,6 +28,29 @@ async function untilAutocompleteShown(editor: Editor): Promise<void> {
 	}
 }
 describe("Editor async autocomplete scheduling", () => {
+	it("opens and accepts file suggestions when the user types an explicit relative path", async () => {
+		const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "editor-relative-path-"));
+		try {
+			fs.writeFileSync(path.join(baseDir, "index.ts"), "export {};\n");
+			for (const separator of process.platform === "win32" ? ["/", "\\"] : ["/"]) {
+				const editor = new Editor(defaultEditorTheme);
+				const provider = new CombinedAutocompleteProvider([], baseDir);
+				const suggestions = spyOn(provider, "getSuggestions");
+				editor.setAutocompleteProvider(provider);
+				editor.setText("Read .");
+				const updated = onceAutocompleteUpdate(editor);
+				editor.handleInput(separator);
+				expect(suggestions).toHaveBeenCalled();
+				await updated;
+				expect(editor.isShowingAutocomplete()).toBeTrue();
+				editor.handleInput("\t");
+				expect(editor.getText()).toBe("Read ./index.ts");
+			}
+		} finally {
+			fs.rmSync(baseDir, { recursive: true, force: true });
+		}
+	});
+
 	it("falls back to Tab and cursor movement when the @ filter empties the popup", async () => {
 		const items = [
 			{ label: "alpha.ts", value: "@alpha.ts" },

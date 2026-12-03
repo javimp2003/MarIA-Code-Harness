@@ -1,4 +1,5 @@
 import { clearSubmittedText } from "./helpers/draft";
+import { MARIA_SESSIONS_COMMAND } from "../modes/maria-welcome";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { CompactionCancelledError } from "@oh-my-pi/pi-agent-core/compaction";
@@ -375,6 +376,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 	},
 	{
 		name: "resume",
+		aliases: [MARIA_SESSIONS_COMMAND],
 		icon: "history",
 		description: "Resume a different session",
 		inlineHint: "[session id|@claude|@codex]",

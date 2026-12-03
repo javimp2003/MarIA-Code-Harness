@@ -2,6 +2,7 @@ import { APP_NAME } from "@oh-my-pi/pi-utils/dirs";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { formatDoubleTap, formatKeyHint, formatKeyHints, type KeyName } from "../app-keybindings";
 import { editorKey } from "../chrome/keybinding-hints";
+import { bottomBorder, divider, topBorder } from "../chrome/overlay-box";
 import { getKeybindings, type Keybinding } from "../keybindings";
 import { card, col, keyed, node, row, span, text } from "../native/describe";
 import type { DescribeContext, NativeChild, NativeNode } from "../native/node";
@@ -188,6 +189,15 @@ export function renderWelcomeTip(tip: string, width: number, phase = 0): string[
 	return lines;
 }
 
+export interface WelcomePresentation {
+	readonly title: string;
+	readonly instruction: string;
+	readonly actions: readonly { readonly command: string; readonly label: string }[];
+}
+
+const WELCOME_MARK = ["█▄  ▄█", "█ ▀▀ █", "▀    ▀"] as const;
+const WELCOME_MARK_COLORS = ["borderAccent", "accent", "customMessageLabel"] as const;
+
 /**
  * The session's welcome banner. In a terminal: the gradient logo beside the
  * `omp` wordmark with the version under it (the logo alone when the lockup does
@@ -213,7 +223,10 @@ export class WelcomeComponent implements Component {
 	#cachedLines: string[] | undefined;
 	#native: { tip: string | undefined; node: NativeNode } | undefined;
 
-	constructor(private version: string) {}
+	constructor(
+		private version: string,
+		private readonly presentation?: WelcomePresentation,
+	) {}
 	get tip(): string | undefined {
 		this.#nagRoll ??= Math.random();
 		this.#tipRoll ??= Math.random();
@@ -237,6 +250,24 @@ export class WelcomeComponent implements Component {
 	 * carries a terminal-clocked shimmering tag.
 	 */
 	describe(_cx: DescribeContext): NativeNode {
+		const presentation = this.presentation;
+		if (presentation) {
+			if (this.#native) return this.#native.node;
+			const heading = [span(presentation.title, "strong")];
+			if (this.version) heading.push(span(`  v${this.version}`, "dim mono"));
+			const shortcuts = presentation.actions.flatMap(({ command, label }, index) => [
+				...(index ? [span("  ·  ", "dim")] : []),
+				span(command, "accent mono"),
+				span(`  ${label}`, "muted"),
+			]);
+			const described = card({ role: "omp.welcome" }, [
+				text(heading, { wrap: "word", role: "omp.welcome.wordmark" }),
+				text([span(presentation.instruction)], { wrap: "word" }),
+				text(shortcuts, { wrap: "word" }),
+			]);
+			this.#native = { tip: undefined, node: described };
+			return described;
+		}
 		const tip = this.tip;
 		if (this.#native && this.#native.tip === tip) return this.#native.node;
 		// Brand lines are short and fixed; never wrap or truncate them.
@@ -302,7 +333,7 @@ export class WelcomeComponent implements Component {
 		this.#stopAnimation();
 		// The intro is a repaint-only gradient sweep; a TSP terminal shows the
 		// settled card right away.
-		if (isNativeRendering()) {
+		if (this.presentation || isNativeRendering()) {
 			requestRender();
 			return;
 		}
@@ -374,6 +405,7 @@ export class WelcomeComponent implements Component {
 		// Content keeps a column clear on each side; everything centers in the full width.
 		const room = termWidth - 2;
 		if (room < 4) return [];
+		if (this.presentation) return this.#renderPresentation(this.presentation, room);
 		const logo = this.#currentLogoFrame();
 		const version = theme.fg("dim", `v${this.version}`);
 		const lockupWidth = LOGO_WIDTH + LOCKUP_GAP + Math.max(WORDMARK_WIDTH, visibleWidth(version));
@@ -382,6 +414,51 @@ export class WelcomeComponent implements Component {
 		const tip = termWidth >= TIP_MIN_COLUMNS ? this.#renderTip(room) : [];
 		if (tip.length > 0) lines.push("", ...tip.flatMap(line => centerBlock([line], termWidth)));
 		return lines;
+	}
+
+	#renderPresentation(presentation: WelcomePresentation, room: number): string[] {
+		const width = Math.min(room + 2, 76);
+		const ascii = theme.getSymbolPreset() === "ascii";
+		const title = theme.bold(theme.fg("text", presentation.title));
+		const instruction = theme.fg("muted", presentation.instruction);
+		const version = this.version ? theme.fg("dim", `v${this.version}`) : "";
+		const shortcuts = presentation.actions.map(
+			({ command, label }) => theme.bold(theme.fg("accent", command)) + theme.fg("muted", `  ${label}`),
+		);
+		if (width < 32) {
+			return [title, instruction, shortcuts[0] ?? ""].flatMap(line =>
+				wrapTextWithAnsi(line, room).map(wrapped => ` ${wrapped.trimEnd()}`),
+			);
+		}
+
+		const inner = width - 4;
+		const showMark = width >= 51 && !ascii;
+		const headingGap = inner - (showMark ? 8 : 0) - visibleWidth(title) - visibleWidth(version);
+		const heading = headingGap > 1 ? title + padding(headingGap) + version : title;
+		const dividerGlyph = ascii ? "  |  " : "  ·  ";
+		const shortcutLine = shortcuts.join(theme.fg("dim", dividerGlyph));
+		const headingRows = [heading, instruction];
+		const body = showMark
+			? WELCOME_MARK.map(
+					(mark, index) =>
+						`${theme.fg(WELCOME_MARK_COLORS[index] ?? "accent", mark)}  ${headingRows[index] ?? ""}`,
+				)
+			: headingRows;
+		const side = theme.fg("border", theme.boxRound.vertical);
+		const paintRows = (lines: readonly string[]) =>
+			lines.flatMap(line =>
+				wrapTextWithAnsi(line, inner).map(wrapped => {
+					const padded = ` ${wrapped}${padding(Math.max(0, inner - visibleWidth(wrapped)))} `;
+					return side + theme.bgFill("customMessageBg", padded) + side;
+				}),
+			);
+		return [
+			topBorder(width, "", "borderAccent"),
+			...paintRows(body),
+			divider(width),
+			...paintRows([visibleWidth(shortcutLine) <= inner ? shortcutLine : (shortcuts[0] ?? "")]),
+			bottomBorder(width),
+		];
 	}
 
 	/**

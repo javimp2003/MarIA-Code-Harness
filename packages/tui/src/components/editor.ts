@@ -6,6 +6,7 @@ import {
 	atCompletionMatches,
 	findLeadingSlashCommandStart,
 	findTrailingSlashCommandStart,
+	hasExplicitLocalPathPrefix,
 	isDirectoryCompletionValue,
 	midPromptSkillTokenMatches,
 	SKILL_NAMESPACE,
@@ -3340,7 +3341,7 @@ export class Editor implements Component, Focusable {
 				this.#tryTriggerAutocomplete();
 			}
 			// Also auto-trigger when typing letters/path chars in a completable context
-			else if (/[a-zA-Z0-9.\-_/]/.test(char)) {
+			else if (/[a-zA-Z0-9.\-_/]/.test(char) || (process.platform === "win32" && char === "\\")) {
 				const currentLine = this.#state.lines[this.#state.cursorLine] || "";
 				const textBeforeCursor = currentLine.slice(0, this.#state.cursorCol);
 				// Check if we're in a slash command or mid-prompt skill lookup.
@@ -3363,8 +3364,8 @@ export class Editor implements Component, Focusable {
 				else if (textBeforeCursor.match(/(?:^|[\s([{>]):[a-zA-Z0-9_+-]*$/)) {
 					this.#tryTriggerAutocomplete();
 				}
-				// Check if we're typing an internal URL scheme (e.g. local://, skill://)
-				else if (this.#textTriggersUrlAutocomplete(textBeforeCursor)) {
+				// Check for an explicit local path or internal URL.
+				else if (this.#textTriggersResourceAutocomplete(textBeforeCursor)) {
 					this.#tryTriggerAutocomplete();
 				}
 			}
@@ -3478,7 +3479,7 @@ export class Editor implements Component, Focusable {
 			this.#tryTriggerAutocomplete();
 		} else if (textBeforeCursor.match(/#[^\s#]*$/)) {
 			this.#tryTriggerAutocomplete();
-		} else if (this.#textTriggersUrlAutocomplete(textBeforeCursor)) {
+		} else if (this.#textTriggersResourceAutocomplete(textBeforeCursor)) {
 			this.#tryTriggerAutocomplete();
 		}
 	}
@@ -3686,8 +3687,8 @@ export class Editor implements Component, Focusable {
 			else if (textBeforeCursor.match(/#[^\s#]*$/)) {
 				this.#tryTriggerAutocomplete();
 			}
-			// internal URL scheme context (e.g. local://, skill://)
-			else if (this.#textTriggersUrlAutocomplete(textBeforeCursor)) {
+			// Explicit local path or internal URL.
+			else if (this.#textTriggersResourceAutocomplete(textBeforeCursor)) {
 				this.#tryTriggerAutocomplete();
 			}
 		}
@@ -3856,7 +3857,7 @@ export class Editor implements Component, Focusable {
 				this.#tryTriggerAutocomplete();
 			} else if (textBeforeCursor.match(/#[^\s#]*$/)) {
 				this.#tryTriggerAutocomplete();
-			} else if (this.#textTriggersUrlAutocomplete(textBeforeCursor)) {
+			} else if (this.#textTriggersResourceAutocomplete(textBeforeCursor)) {
 				this.#tryTriggerAutocomplete();
 			}
 		}
@@ -4198,8 +4199,8 @@ export class Editor implements Component, Focusable {
 			else if (textBeforeCursor.match(/#[^\s#]*$/)) {
 				this.#tryTriggerAutocomplete();
 			}
-			// internal URL scheme context (e.g. local://, skill://)
-			else if (this.#textTriggersUrlAutocomplete(textBeforeCursor)) {
+			// Explicit local path or internal URL.
+			else if (this.#textTriggersResourceAutocomplete(textBeforeCursor)) {
 				this.#tryTriggerAutocomplete();
 			}
 		}
@@ -4561,14 +4562,15 @@ export class Editor implements Component, Focusable {
 
 	// Autocomplete methods
 	/**
-	 * Whether the text ending at the cursor looks like a `scheme://` URL token.
-	 * Generic by design: any scheme triggers a suggestion fetch and the active
-	 * provider decides whether it has candidates (returning none is a no-op).
-	 * MUST stay in sync with the token grammar in coding-agent's
+	 * Whether the text ending at the cursor looks like an explicit local path
+	 * or a `scheme://` URL. The URL pattern stays in sync with coding-agent's
 	 * `internal-url-autocomplete.ts`.
 	 */
-	#textTriggersUrlAutocomplete(textBeforeCursor: string): boolean {
-		return /(?:^|[\s"'`(<=])[a-z][a-z0-9+.-]*:\/{1,2}[^\s"'`()<>]*$/i.test(textBeforeCursor);
+	#textTriggersResourceAutocomplete(textBeforeCursor: string): boolean {
+		return (
+			hasExplicitLocalPathPrefix(textBeforeCursor) ||
+			/(?:^|[\s"'`(<=])[a-z][a-z0-9+.-]*:\/{1,2}[^\s"'`()<>]*$/i.test(textBeforeCursor)
+		);
 	}
 
 	async #tryTriggerAutocomplete(explicitTab: boolean = false): Promise<void> {

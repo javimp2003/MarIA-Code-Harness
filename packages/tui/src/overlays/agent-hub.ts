@@ -1756,7 +1756,7 @@ export class AgentHubOverlayComponent<TRecord extends AgentRecordLike = AgentRec
 			row(
 				theme.fg(
 					"dim",
-					`1:agents  ${formatKeyHints(["j", "k"])}:select  ${formatKeyHint("enter")}:transcript  ${formatKeyHint("space")}:follow  ${formatKeyHint("f")}:filter  ${formatKeyHint("s")}:scope  /:search  ${formatKeyHint("escape")}:close`,
+					`${formatKeyHint("escape")} Volver  ${formatKeyHints(["up", "down"])} Navegar  ${formatKeyHint("enter")} Abrir  1 Agentes  ${formatKeyHint("space")} Seguir  f Filtro  s Ámbito  / Buscar`,
 				),
 				width,
 			),
@@ -1817,28 +1817,28 @@ export class AgentHubOverlayComponent<TRecord extends AgentRecordLike = AgentRec
 	}
 
 	#footer(showingNarrowDetails: boolean, availableWidth: number): string {
-		const nextView = this.#viewMode === "roster" ? "by parent" : "flat";
+		const nextView = this.#viewMode === "roster" ? "Por equipo" : "Lista";
+		const back = `${formatKeyHint("escape")} Volver`;
+		const move = `${formatKeyHints(["up", "down"])} Navegar`;
+		const open = `${formatKeyHint("enter")} Abrir`;
 		const filter = this.#agentFilterEditing
-			? `/${filterText(this.#agentFilter)}  ·  `
+			? ` · /${filterText(this.#agentFilter)}`
 			: this.#agentFilter.getValue()
-				? `/${this.#agentFilter.getValue()}  ·  `
+				? ` · /${this.#agentFilter.getValue()}`
 				: "";
 		if (showingNarrowDetails) {
 			return theme.fg(
 				"dim",
-				`${filter}1:agents  2:activity  ${formatKeyHint("tab")}:roster  ${formatKeyHints(["pageUp", "pageDown"])}:scroll  ${formatKeyHint("enter")}:open  ${formatKeyHint("t")}:${nextView}  ${formatKeyHint("escape")}:roster`,
+				`${back}  ${open}  ${formatKeyHints(["pageUp", "pageDown"])} Desplazar  2 Actividad${filter}`,
 			);
 		}
 		if (availableWidth < 96) {
 			return theme.fg(
 				"dim",
-				`${filter}${formatKeyHints(["j", "k"])}:select  ${formatKeyHint("enter")}:open  ${formatKeyHint("t")}:${nextView}  ${formatKeyHint("tab")}:details  ${formatKeyHints(["r", "x"])}:manage  ${formatKeyHint("escape")}:close`,
+				`${back}  ${move}  ${open}  ${formatKeyHint("tab")} Detalles  2 Actividad  t ${nextView}${filter}`,
 			);
 		}
-		return theme.fg(
-			"dim",
-			`${filter}1:agents  2:activity  ${formatKeyHints(["j", "k"])}/wheel:select  ${formatKeyHints(["pageUp", "pageDown"])}:details  ${formatKeyHint("enter")}/click:open  ${formatKeyHint("t")}:${nextView}  ${formatKeyHint("r")}:revive  ${formatKeyHint("x")}:kill  ${formatKeyHint("escape")}:close`,
-		);
+		return theme.fg("dim", `${back}  ${move}  ${open}  2 Actividad  t ${nextView}  r Revivir  x Detener${filter}`);
 	}
 
 	#renderRosterPanel(width: number, rows: number, observedById: ReadonlyMap<string, ObservableSession>): RosterRender {

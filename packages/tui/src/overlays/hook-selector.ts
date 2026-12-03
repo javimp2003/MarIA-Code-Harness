@@ -103,16 +103,18 @@ export interface HookSelectorOptions {
 export interface HookSelectorOption {
 	label: string;
 	description?: string;
+	badge?: string;
 }
 
 export type HookSelectorOptionInput = string | HookSelectorOption;
 
 function normalizeHookSelectorOption(option: HookSelectorOptionInput): HookSelectorOption {
 	if (typeof option === "string") return { label: option };
-	if (option.description?.trim()) {
-		return { label: option.label, description: option.description.trim() };
-	}
-	return { label: option.label };
+	return {
+		label: option.label,
+		description: option.description?.trim() || undefined,
+		badge: option.badge?.trim() || undefined,
+	};
 }
 
 function splitLeadingSpacesForWrap(line: string, width: number): { indent: string; body: string } {
@@ -251,7 +253,8 @@ export class HookSelectorComponent extends OverlayPanel {
 			this.#options.map((option, index) => ({ option, index })),
 			{
 				getKey: filtered => String(filtered.index),
-				getSearchText: filtered => `${filtered.option.label} ${filtered.option.description ?? ""}`,
+				getSearchText: filtered =>
+					`${filtered.option.label} ${filtered.option.description ?? ""} ${filtered.option.badge ?? ""}`,
 				isDisabled: filtered => this.#disabledIndices.has(filtered.index),
 			},
 		);
@@ -353,7 +356,15 @@ export class HookSelectorComponent extends OverlayPanel {
 		const label = renderInlineMarkdown(option.label, mdTheme, t => theme.fg(textColor, t));
 		const marker = index !== undefined ? this.#renderMarkerPrefix(index, isSelected, isDisabled) : undefined;
 		const prefix = marker ?? (isSelected ? theme.fg(prefixColor, `${theme.nav.cursor} `) : "  ");
-		const lines = [prefix + label];
+		const item = prefix + label;
+		const badge = option.badge;
+		const badgeGap =
+			badge && renderWidth !== undefined ? renderWidth - 3 - visibleWidth(item) - visibleWidth(badge) : 0;
+		const lines = [
+			badge && badgeGap >= 2
+				? item + padding(badgeGap) + theme.fg(isDisabled ? "dim" : "customMessageLabel", badge)
+				: item,
+		];
 		if (option.description && descRows !== 0) {
 			const descriptionColor: ThemeColor = isDisabled ? "dim" : "muted";
 			if (descRows === "full") {
@@ -707,7 +718,13 @@ export class HookSelectorComponent extends OverlayPanel {
 		this.#pickerItems ??= this.#options.map((option, index) => ({
 			id: String(index),
 			label: plainInline(option.label, mdTheme),
-			...(option.description ? { detail: plainInline(option.description, mdTheme) } : {}),
+			...(option.description || option.badge
+				? {
+						detail: [option.badge, option.description && plainInline(option.description, mdTheme)]
+							.filter(Boolean)
+							.join("  ·  "),
+					}
+				: {}),
 			...(this.#isDisabled(index) ? { disabled: true as const } : {}),
 		}));
 		const checkbox = this.#selectionMarker === "checkbox";

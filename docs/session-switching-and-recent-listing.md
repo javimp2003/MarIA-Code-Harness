@@ -46,7 +46,7 @@ There are two different listing pipelines:
    - Status is `complete`, `interrupted`, `aborted`, `error`, `pending`, or `unknown`.
    - The underlying scans sort by `modified` descending; manager APIs put pinned sessions first. Stat-keyed scan results are cached; large listings use bounded parallel workers.
 
-Picker callers use `listForPicker(...)` / `listAllForPicker()`, which also drop untitled empty stubs unless pinned. Titles or discoverable first prompts preserve zero-turn sessions; tail lifecycle status prevents an answered session from being mistaken for an empty stub. Explicit ID resolution keeps the unfiltered scan.
+Picker callers use `listForPicker(...)` / `listAllForPicker()`, which drop untitled empty stubs unless they are pinned or have a saved draft. A draft-only session appears as **Unsent draft**. Titles or discoverable first prompts also preserve zero-turn sessions. Tail lifecycle status prevents an answered session from being mistaken for an empty stub. Explicit ID resolution keeps the unfiltered scan.
 
 Normal per-directory scans repair the newest orphaned `.bak` created by the EPERM atomic-rewrite fallback when its primary JSONL is absent. `listSessionsReadOnly` is the non-mutating variant.
 
@@ -133,16 +133,21 @@ Uses `SessionManager.continueRecent(...)` directly (breadcrumb-first behavior ab
 
 ## Interactive in-session picker (`SelectorController.showSessionSelector`)
 
+Open the picker from the editor with `Alt+Shift+R` (`app.session.resume`) or run `/resume`.
+
 Flow:
 
 1. fetch current-folder sessions via `SessionManager.listForPicker(currentCwd, currentSessionDir)`; the all-projects list remains lazy even when folder scope is empty
 2. present `SessionSelectorComponent` as a fullscreen alternate-screen overlay via `ctx.ui.showOverlay` (anchored top-left at full size; the transcript underneath is untouched), wired with lazy all-project loading (`loadAllSessions`), a `history.db` prompt matcher, deletion, pinned-session markers, and a current-session marker
 3. callbacks:
-   - select -> lock picker input and call `handleResumeSession(sessionPath)`; on success hide the overlay and restore editor focus, a recoverable pre-switch failure unlocks the picker and keeps it open
+   - select the current session -> close the picker and return focus to the editor without reloading the session
+   - select a different session -> lock picker input and call `handleResumeSession(sessionPath)`; on success hide the overlay and restore editor focus, a recoverable pre-switch failure unlocks the picker and keeps it open
    - cancel -> hide overlay, restore editor focus, rerender
    - exit -> hide overlay, then `ctx.shutdown()`
 
 `/resume <id-prefix>` resolves local then global matches and switches directly. `/resume @claude` and `/resume @codex` instead open read-only-source import pickers: the selected foreign transcript is persisted as an OMP session, then switched to; deletion, history augmentation, and all-project scope are not offered in those pickers.
+
+Switching to a different session stores unsent text with the outgoing session and restores the target's draft. Text from collapsed pastes is saved as part of the draft. Unsent image attachments are kept in the running CLI and restored when returning to their session.
 
 ## Session selector component behavior
 
