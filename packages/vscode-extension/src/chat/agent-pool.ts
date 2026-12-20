@@ -39,7 +39,12 @@ export class AgentPool implements vscode.Disposable {
 		readonly log: vscode.OutputChannel,
 		readonly checkpoints: CheckpointStore,
 		readonly commandOutputs: CommandOutputStore,
-	) {}
+		readonly state?: vscode.Memento,
+	) {
+		for (const file of state?.get<string[]>(AgentPool.unreadStateKey) ?? []) this.#done.add(file);
+	}
+
+	static readonly unreadStateKey = "mariaCode.unreadSessions";
 
 	/** A new host; one for a chat without a workspace runs in the no-workspace folder and takes no file checkpoints. */
 	create(noWorkspace = false): AgentHost {
@@ -76,12 +81,16 @@ export class AgentPool implements vscode.Disposable {
 
 	/** A view started showing `sessionFile`: it is read. */
 	seen(sessionFile: string | undefined): void {
-		if (sessionFile && this.#done.delete(sessionFile)) this.#fireIfChanged();
+		if (sessionFile && this.#done.delete(sessionFile)) {
+			this.#persistUnread();
+			this.#fireIfChanged();
+		}
 	}
 
 	/** The user marked `sessionFile` unread: it shows as "done" until a view shows it again. */
 	markUnread(sessionFile: string): void {
 		this.#done.add(sessionFile);
+		void this.#persistUnread();
 		this.#fireIfChanged();
 	}
 
@@ -95,6 +104,7 @@ export class AgentPool implements vscode.Disposable {
 		const host = this.find(sessionFile);
 		if (host && host.views.size === 0) await this.#retire(host);
 		this.#done.delete(sessionFile);
+		void this.#persistUnread();
 		this.#fireIfChanged();
 	}
 
@@ -118,7 +128,10 @@ export class AgentPool implements vscode.Disposable {
 
 	/** An idle host no view shows: keep it for a quick return, within the warm limits. */
 	#keepWarm(host: AgentHost): void {
-		if (host.finishedUnseen && host.sessionFile) this.#done.add(host.sessionFile);
+		if (host.finishedUnseen && host.sessionFile) {
+			this.#done.add(host.sessionFile);
+			void this.#persistUnread();
+		}
 		// A dead process or one with no session has nothing to return to.
 		if (!host.process || !host.sessionFile) {
 			void this.#retire(host);
@@ -153,5 +166,9 @@ export class AgentPool implements vscode.Disposable {
 		if (signature === this.#signature) return;
 		this.#signature = signature;
 		this.#onDidChangeActivity.fire();
+	}
+
+	#persistUnread(): void {
+		void this.state?.update(AgentPool.unreadStateKey, [...this.#done]);
 	}
 }

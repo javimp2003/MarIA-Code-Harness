@@ -6,6 +6,7 @@
  */
 import type {
 	AgentMessage,
+	AvailableSlashCommand,
 	CommandOutput,
 	AssistantMessage,
 	ChatRequest,
@@ -519,6 +520,7 @@ export class Transcript {
 	/** Editable prompts (`isUserPrompt`): each bubble knows its ordinal; counted like the host's `#findPrompt`. */
 	#promptCount = 0;
 	#editor: MessageEditor | undefined;
+	#commands: AvailableSlashCommand[] = [];
 	/** Prompt bubbles in document order, for the pinned prompt. */
 	#prompts: PromptMark[] = [];
 	/** The editable prompts in order (oldest first), for the composer's ↑/↓ recall. */
@@ -626,6 +628,15 @@ export class Transcript {
 		this.#editor?.reopen();
 	}
 
+	setCommands(commands: AvailableSlashCommand[]): void {
+		this.#commands = commands;
+		this.#editor?.setCommands(commands);
+	}
+
+	wordPrediction(requestId: number, suffix: string | null): void {
+		this.#editor?.wordPrediction(requestId, suffix);
+	}
+
 	/**
 	 * Edit the prompt `ordinal` in place; sending asks the host to rewind to it and
 	 * resend. `original` is its text as sent; a reply to an excerpt (`quote`) edits
@@ -637,20 +648,23 @@ export class Transcript {
 		const editor = new MessageEditor(
 			element,
 			draft.text,
-			edited => {
+			(edited, reply) => {
 				this.post({
 					type: "editMessage",
 					fromEnd: this.#promptCount - 1 - ordinal,
 					original,
-					text: quote ? quotedPrompt(quote.selection, edited) : edited,
+					text: quote && reply ? quotedPrompt(quote.selection, edited) : edited,
 				});
 			},
 			() => {
 				if (this.#editor === editor) this.#editor = undefined;
 			},
 			draft.mentions,
+			quote !== undefined,
+			this.post,
 		);
 		this.#editor = editor;
+		editor.setCommands(this.#commands);
 	}
 
 	/** Rebuild the transcript; `commandOutputs` (oldest first) go where they appeared, by timestamp. */

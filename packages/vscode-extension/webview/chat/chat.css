@@ -635,6 +635,7 @@ code {
 }
 
 .message-editor {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -2781,13 +2782,25 @@ button.history-origin:focus-visible .history-origin-label {
 	flex: none;
 	display: grid;
 	/* auto-fit, not auto-fill: empty tracks collapse, so a few cards stretch across the whole width. */
-	grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	align-items: start;
 	gap: 8px;
 	/* Room for an unseen card's neon glow, which the scrolling list would otherwise clip. */
 	padding: 10px 8px 8px;
 	/* history.ts spells out the tracks while a card is turned: its column widens, the others narrow. */
 	transition: grid-template-columns var(--card-duration) var(--card-ease);
+}
+
+@media (max-width: 720px) {
+	.history-cards {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 460px) {
+	.history-cards {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .history-card {

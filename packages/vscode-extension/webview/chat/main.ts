@@ -265,6 +265,7 @@ function handle(update: ChatUpdate): void {
 			break;
 		case "commands":
 			composer.setCommands(update.commands);
+			transcript.setCommands(update.commands);
 			break;
 		case "skills":
 			composer.setSkills(update.skills, update.editable);
@@ -297,6 +298,7 @@ function handle(update: ChatUpdate): void {
 			break;
 		case "wordPrediction":
 			composer.wordPrediction(update.requestId, update.suffix);
+			transcript.wordPrediction(update.requestId, update.suffix);
 			break;
 		case "askSelectionDelta":
 			askSelection.delta(update.askId, update.delta);

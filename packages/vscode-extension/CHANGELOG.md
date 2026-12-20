@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-20
+
+### Added
+
+- History keeps unread chat marks across VS Code restarts, shows up to three cards per row, and lets you remove a quoted Reply while editing and resending a prompt.
+
+### Fixed
+
+- Editing a sent prompt now offers word prediction and slash command/skill completion like the composer.
+
 ## [0.49.1] - 2026-11-29
 
 ### Fixed

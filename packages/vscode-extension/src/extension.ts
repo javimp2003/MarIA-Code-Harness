@@ -52,6 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		proposals,
 		commandOutputs,
 		examplePrompts,
+		context.globalState,
 	);
 	const changeViewer = new ChangeViewer();
 	// Running and finished-unseen marks for every session with a process in this window.

@@ -44,8 +44,9 @@ export class ChatRegistry implements vscode.WebviewViewProvider, vscode.Disposab
 		commandOutputs: CommandOutputStore,
 		/** The empty chat's prompts every chat shows. */
 		readonly examplePrompts: ExamplePromptStore,
+		state?: vscode.Memento,
 	) {
-		this.pool = new AgentPool(log, checkpoints, commandOutputs);
+		this.pool = new AgentPool(log, checkpoints, commandOutputs, state);
 		this.pool.onNeedsAttention(host => void this.#offerHost(host));
 	}
 
