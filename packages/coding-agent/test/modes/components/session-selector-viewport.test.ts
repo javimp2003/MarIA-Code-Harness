@@ -40,6 +40,30 @@ function visibleEntries(lines: readonly string[]): number {
 }
 
 describe("SessionSelectorComponent viewport fit", () => {
+	it("updates the selected session preview while browsing and keeps the picker within the viewport", () => {
+		const sessions = makeTitledSessions(12);
+		sessions[0]!.allMessagesText += " REPLY_IN_FIRST_SESSION";
+		sessions[1]!.allMessagesText += " REPLY_IN_SECOND_SESSION";
+		let opened = 0;
+		const picker = new SessionSelectorComponent(
+			sessions,
+			() => {
+				opened++;
+			},
+			() => {},
+			() => {},
+			{ getTerminalRows: () => 24, fillHeight: true, terminalPreview: true },
+		);
+		const initial = picker.render(76);
+		expect(initial.join("\n")).toContain("REPLY_IN_FIRST_SESSION");
+		picker.handleInput("\x1b[B");
+		const next = picker.render(76);
+		expect(next.join("\n")).toContain("REPLY_IN_SECOND_SESSION");
+		expect(next.length).toBeLessThanOrEqual(24);
+		expect(opened).toBe(0);
+		picker.dispose();
+	});
+
 	it("never renders more lines than the terminal has rows", () => {
 		// 80-col width keeps titles/metadata on one line each. Regression: with a
 		// hardcoded window the picker emitted ~30 lines and pushed its header and

@@ -477,6 +477,35 @@ describe("CombinedAutocompleteProvider", () => {
 	});
 
 	describe("natural file completion triggers", () => {
+		it.skipIf(process.platform !== "win32")(
+			"suggests explicit Windows relative and home paths without Tab",
+			async () => {
+				const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "autocomplete-windows-relative-"));
+				const homeDir = spyOn(os, "homedir").mockReturnValue(baseDir);
+				try {
+					const childDir = path.join(baseDir, "src");
+					fs.mkdirSync(childDir);
+					fs.writeFileSync(path.join(baseDir, "README.md"), "# Test\n");
+					fs.writeFileSync(path.join(childDir, "index.ts"), "export {};\n");
+					const provider = new CombinedAutocompleteProvider([], childDir);
+
+					for (const [prefix, suggestion] of [
+						[".\\in", "./index.ts"],
+						["..\\REA", "../README.md"],
+						["~\\REA", "~/README.md"],
+					]) {
+						const line = `Read ${prefix}`;
+						const result = await provider.getSuggestions([line], 0, line.length);
+						expect(result?.prefix).toBe(prefix);
+						expect(result?.items.map(item => item.value)).toContain(suggestion);
+					}
+				} finally {
+					homeDir.mockRestore();
+					fs.rmSync(baseDir, { recursive: true, force: true });
+				}
+			},
+		);
+
 		it("uses only explicit path contexts during automatic updates", async () => {
 			const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "autocomplete-natural-trigger-"));
 			try {

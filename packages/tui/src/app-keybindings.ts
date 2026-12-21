@@ -65,6 +65,7 @@ interface AppKeybindings {
 	"app.live.toggle": true;
 	"app.transcript.scrollUp": true;
 	"app.transcript.scrollDown": true;
+	"app.transcript.follow": true;
 }
 
 /** Application action identifier registered alongside the base TUI keybindings. */
@@ -193,8 +194,8 @@ export const KEYBINDINGS = {
 		description: "Fork session",
 	},
 	"app.session.resume": {
-		defaultKeys: [],
-		description: "Resume session",
+		defaultKeys: "alt+shift+r",
+		description: "Open the session picker",
 	},
 	"app.agents.hub": {
 		defaultKeys: "alt+a",
@@ -259,6 +260,10 @@ export const KEYBINDINGS = {
 	"app.transcript.scrollDown": {
 		defaultKeys: "shift+pageDown",
 		description: "Scroll the conversation down a page (tui.pinnedInput)",
+	},
+	"app.transcript.follow": {
+		defaultKeys: "ctrl+end",
+		description: "Jump to the latest conversation output (tui.pinnedInput)",
 	},
 } as const satisfies KeybindingDefinitions;
 

@@ -33,6 +33,7 @@ describe("buildHotkeysMarkdown", () => {
 			"app.clipboard.pasteImage": "Ctrl+V",
 			"app.stt.toggle": "Alt+H",
 			"app.live.toggle": "Ctrl+L",
+			"app.transcript.follow": "Alt+End",
 		};
 		const markdown = buildHotkeysMarkdown({
 			keybindings: {
@@ -50,6 +51,7 @@ describe("buildHotkeysMarkdown", () => {
 		expect(markdown).toContain("| `Alt+M` | Select model (set roles) |");
 		expect(markdown).toContain("| `Alt+L` | Reset terminal display |");
 		expect(markdown).toContain("| `Ctrl+L` | Start/stop live voice mode (/live) |");
+		expect(markdown).toContain("| `Alt+End` | Jump to the latest output (Pinned Input layout) |");
 		expect(markdown).toContain("| `Alt+R` | Retry last failed assistant turn |");
 		expect(markdown).toContain("| `Alt+Shift+P` | Toggle plan mode |");
 		expect(markdown).toContain("| `Ctrl+Shift+O` | Toggle tool activity visibility |");

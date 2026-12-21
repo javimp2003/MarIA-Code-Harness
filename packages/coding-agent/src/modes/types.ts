@@ -167,6 +167,8 @@ export interface InteractiveModeContext {
 	scrollTranscript(rows: number): boolean;
 	/** Scroll the `tui.pinnedInput` transcript window one page; false when the layout is off. */
 	scrollTranscriptPage(direction: -1 | 1): boolean;
+	/** Jump to the newest transcript rows; false when the pinned layout is unavailable. */
+	followTranscript(): boolean;
 	/** Start a `tui.mouseSelection` drag at a 0-based screen cell; false when the pinned layout is off or the cell is outside it. */
 	beginTextSelection(row: number, col: number): boolean;
 	/** Move the selection head to a 0-based screen cell. */

@@ -56,4 +56,17 @@ describe("visuals guidance in the system prompt", () => {
 			expect(prompt).not.toContain("charts it underneath");
 		}
 	});
+
+	it("omits terminal-specific guidance from the shared editor prompt", async () => {
+		const terminalOptions = { hasUI: true, tuiTranscript: true, settingsApproval: true };
+		const terminal = await promptFor(terminalOptions);
+		expect(terminal).toContain("charts it underneath");
+		expect(terminal).toContain("omp settings; ONLY");
+
+		const shared = await promptFor({ ...terminalOptions, advertiseTerminalCapabilities: false });
+		expect(shared).not.toContain("charts it underneath");
+		expect(shared).not.toContain("```mermaid");
+		expect(shared).not.toContain("```svg");
+		expect(shared).not.toContain("omp settings; ONLY");
+	});
 });

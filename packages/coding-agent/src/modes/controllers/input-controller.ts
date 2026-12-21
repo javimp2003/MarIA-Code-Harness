@@ -409,6 +409,10 @@ export class InputController {
 					if (this.ctx.ui.hasOverlay() || !this.ctx.scrollTranscriptPage(1)) return undefined;
 					return { consume: true };
 				}
+				if (this.ctx.keybindings.matches(data, "app.transcript.follow")) {
+					if (this.ctx.ui.hasOverlay() || !this.ctx.followTranscript()) return undefined;
+					return { consume: true };
+				}
 				if (this.ctx.keybindings.matches(data, "app.thinking.toggle")) {
 					if (this.ctx.ui.hasOverlay()) return undefined;
 					this.ctx.toggleThinkingBlockVisibility();

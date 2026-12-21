@@ -14,7 +14,7 @@ import * as path from "node:path";
 import type { PredictedWord } from "@oh-my-pi/pi-natives";
 import type { WordCompletionEngine, WordPredictionBackend } from "@oh-my-pi/pi-tui/prompt/word-completion";
 import { getAgentDir, logger, ptree, VERSION } from "@oh-my-pi/pi-utils";
-import { daemonClientForGlobal } from "../launch/client";
+import { type DaemonBrokerClient, daemonClientForGlobal } from "../launch/client";
 import { describeQuietly, stopQuietly, waitReady } from "../launch/ensure";
 import { resolveWorkerSpawnCmd, SMOKE_TEST_TIMEOUT_MS, workerEnvFromParent } from "../subprocess/worker-client";
 import { connectJsonlSocket, LineParser, writeJsonLine } from "../tiny/jsonl-socket";
@@ -117,6 +117,14 @@ class DaemonConnection {
 	close(): void {
 		this.#socket.destroy();
 	}
+
+	onClose(listener: () => void): void {
+		if (this.closed) {
+			listener();
+		} else {
+			this.#socket.once("close", listener);
+		}
+	}
 }
 
 /** Connect and confirm the daemon speaks this omp version; `undefined` when nothing usable listens. */
@@ -142,7 +150,18 @@ async function connectDaemon(endpoint: string): Promise<DaemonConnection | undef
 
 /** Find or start the daemon serving `agentDir` under the global broker. */
 async function ensureDaemon(agentDir: string): Promise<DaemonConnection> {
-	const broker = await daemonClientForGlobal(TEXT_PREDICT_BROKER_SCOPE);
+	const broker = await daemonClientForGlobal(TEXT_PREDICT_BROKER_SCOPE, { shared: false });
+	try {
+		const connection = await connectOrStartDaemon(broker, agentDir);
+		connection.onClose(() => broker.close());
+		return connection;
+	} catch (error) {
+		broker.close();
+		throw error;
+	}
+}
+
+async function connectOrStartDaemon(broker: DaemonBrokerClient, agentDir: string): Promise<DaemonConnection> {
 	await broker.request({ op: "ping" });
 	const { name, endpoint } = textPredictDaemon(broker.projectDir, agentDir);
 	const spawn = resolveWorkerSpawnCmd(TEXT_PREDICT_WORKER_ARG);
@@ -157,7 +176,7 @@ async function ensureDaemon(agentDir: string): Promise<DaemonConnection> {
 				if (ready) return ready;
 			}
 			// Live record but nothing usable listening: replace it.
-			await stopQuietly(broker, name, LABEL);
+			await stopQuietly(broker, name, LABEL, undefined, existing.id);
 			continue;
 		}
 		try {
@@ -304,9 +323,8 @@ export function requestTextPrediction(
 }
 
 /**
- * Close this process's daemon connection (the daemon keeps running). For
- * short-lived commands such as `omp predict`; the composer keeps its
- * connection for the process lifetime.
+ * Release this process's prediction connection and broker lease. Other
+ * connected clients keep their own leases.
  */
 export function closeTextPrediction(): void {
 	sharedClient?.close();

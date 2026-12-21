@@ -29,8 +29,8 @@ import {
 } from "./protocol";
 import { getSmolLmModelDir, smolLmWeightsReady } from "./smollm-weights";
 
-/** Exit after this long without a request; clients restart the daemon on demand. */
-const IDLE_EXIT_MS = 15 * 60_000;
+/** Release the predictor and its broker sooner on Windows; clients restart them on demand. */
+const IDLE_EXIT_MS = process.platform === "win32" ? 60_000 : 15 * 60_000;
 /**
  * Persist learned state once changes have been quiet this long. Each persist
  * rewrites the whole engine snapshot (~1 MB for ngram) plus `cursor.json`, so

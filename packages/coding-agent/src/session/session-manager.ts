@@ -116,6 +116,7 @@ import {
 import { recordSessionRecap, recordSessionTitle } from "./session-index";
 
 const JSONL_SUFFIX_LENGTH = ".jsonl".length;
+const SESSION_DRAFT_FILENAME = "draft.txt";
 const DRAFT_ONLY_SESSION_MARKER = ".draft-only-session";
 const DISCARDED_ENTRY_BRANCH_MARKER = "discarded-entry-branch";
 /**
@@ -152,6 +153,11 @@ function fileSafeTimestamp(iso: string): string {
 function artifactsDirectoryFor(sessionFile: string | undefined): string | null {
 	if (!sessionFile?.endsWith(".jsonl")) return null;
 	return sessionFile.slice(0, -JSONL_SUFFIX_LENGTH);
+}
+
+function hasSessionDraft(sessionFile: string, storage: SessionStorage): boolean {
+	const artifactsDir = artifactsDirectoryFor(sessionFile);
+	return artifactsDir !== null && storage.existsSync(path.join(artifactsDir, SESSION_DRAFT_FILENAME));
 }
 
 /**
@@ -2068,7 +2074,7 @@ export class SessionManager {
 
 	#draftPath(): string | null {
 		const artifactsDir = this.getArtifactsDir();
-		return artifactsDir ? path.join(artifactsDir, "draft.txt") : null;
+		return artifactsDir ? path.join(artifactsDir, SESSION_DRAFT_FILENAME) : null;
 	}
 
 	#draftOnlySessionMarkerPath(): string | null {
@@ -4313,7 +4319,7 @@ export class SessionManager {
 
 	/**
 	 * Picker-facing project list: pinned sessions first, untitled empties
-	 * dropped. Titled empties stay — a title is user intent worth resuming.
+	 * dropped unless they have a title or a saved draft.
 	 * Includes the same folder in the repository's other git worktrees, so a
 	 * session `/wt` moved stays reachable from the checkout it left.
 	 */
@@ -4324,13 +4330,21 @@ export class SessionManager {
 	): Promise<SessionInfo[]> {
 		const dir = sessionDir ?? SessionManager.getDefaultSessionDir(cwd, undefined, storage);
 		const [pinned, siblingDirs] = await Promise.all([loadPinnedSessionIds(), worktreeSessionDirs(cwd, dir)]);
-		return sortPinnedFirst(filterSessionsForPicker(await listSessions(dir, storage, siblingDirs), pinned), pinned);
+		const sessions = await listSessions(dir, storage, siblingDirs);
+		return sortPinnedFirst(
+			filterSessionsForPicker(sessions, pinned, file => hasSessionDraft(file, storage)),
+			pinned,
+		);
 	}
 
 	/** Picker-facing cross-project list, same empty-session rule as {@link listForPicker}. */
 	static async listAllForPicker(storage: SessionStorage = new FileSessionStorage()): Promise<SessionInfo[]> {
 		const pinned = await loadPinnedSessionIds();
-		return sortPinnedFirst(filterSessionsForPicker(await listAllSessions(storage), pinned), pinned);
+		const sessions = await listAllSessions(storage);
+		return sortPinnedFirst(
+			filterSessionsForPicker(sessions, pinned, file => hasSessionDraft(file, storage)),
+			pinned,
+		);
 	}
 }
 

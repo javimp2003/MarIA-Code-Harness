@@ -5,7 +5,9 @@ import type { AssistantMessage, ToolResultMessage, Usage } from "@oh-my-pi/pi-ai
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
 import { resetSettingsForTest, Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { Composer } from "@oh-my-pi/pi-tui/prompt/composer";
+import { Text } from "@oh-my-pi/pi-tui/components/text";
 import { InteractiveMode } from "@oh-my-pi/pi-coding-agent/modes/interactive-mode";
+import { MARIA_WELCOME } from "@oh-my-pi/pi-coding-agent/modes/maria-welcome";
 import { initTheme } from "@oh-my-pi/pi-tui/theme";
 import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
@@ -48,7 +50,7 @@ describe("libkitty end-to-end", () => {
 			modelRegistry,
 		});
 		term = new VirtualTerminal(120, 32);
-		const composer = new Composer({ terminal: term });
+		const composer = new Composer({ terminal: term, welcomePresentation: MARIA_WELCOME });
 		mode = new InteractiveMode(session, "test", undefined, () => {}, undefined, undefined, undefined, composer);
 	});
 
@@ -80,6 +82,41 @@ describe("libkitty end-to-end", () => {
 		expect(hits.length).toBe(1);
 	});
 
+	it("opens the session picker from the startup help menu in a narrow terminal", async () => {
+		term.resize(48, 24);
+		await mode.init({ suppressWelcomeIntro: true });
+		void mode.getUserInput();
+		const onScreen = (text: string) => plainRows(term.getViewport()).some(row => row.includes(text));
+		await term.waitForRender(() => onScreen("/ayuda"));
+		expect(onScreen("/ayuda")).toBe(true);
+
+		term.sendInput("/ayuda");
+		term.sendInput("\r");
+		await term.waitForRender(() => onScreen("Cambiar de sesión"));
+		expect(onScreen("Cambiar de sesión")).toBe(true);
+		term.sendInput("\x1b[B");
+		term.sendInput("\r");
+		await term.waitForRender(() => mode.ui.hasOverlay());
+		expect(mode.ui.hasOverlay()).toBe(true);
+		expect(mode.editor.getText()).toBe("");
+	});
+
+	it("returns focus to the composer when help is dismissed", async () => {
+		await mode.init({ suppressWelcomeIntro: true });
+		void mode.getUserInput();
+		const onScreen = (text: string) => plainRows(term.getViewport()).some(row => row.includes(text));
+		await term.waitForRender();
+		term.sendInput("/help");
+		term.sendInput("\r");
+		await term.waitForRender(() => onScreen("Cambiar de sesión"));
+		expect(onScreen("Cambiar de sesión")).toBe(true);
+		term.sendInput("\x1b");
+		await term.waitForRender(() => !onScreen("Cambiar de sesión"));
+		term.sendInput("MY_DRAFT_AFTER_HELP");
+		await term.waitForRender(() => onScreen("MY_DRAFT_AFTER_HELP"));
+		expect(mode.editor.getText()).toBe("MY_DRAFT_AFTER_HELP");
+	});
+
 	it("keeps the whole buffer clean across non-overflowing width resizes", async () => {
 		term.resize(140, 40);
 		await mode.init({ suppressWelcomeIntro: true });
@@ -103,6 +140,59 @@ describe("libkitty end-to-end", () => {
 		expect(drafts.length).toBe(1);
 		const welcomes = buffer.filter(row => row.includes("vtest"));
 		expect(welcomes.length).toBe(1);
+	});
+
+	it("jumps to the live transcript with Ctrl+End and preserves a draft", async () => {
+		await mode.init({ suppressWelcomeIntro: true });
+		void mode.getUserInput();
+		mode.composer.setPreferences({ pinnedInput: true });
+		for (let i = 0; i < 80; i++) {
+			mode.chatContainer.addChild(new Text(`Transcript row ${i}.`, 0, 0));
+		}
+		const newest = "NEWEST_TRANSCRIPT_ROW";
+		const draft = "DRAFT_WHILE_READING";
+		const onScreen = (text: string) => plainRows(term.getViewport()).some(row => row.includes(text));
+		mode.chatContainer.addChild(new Text(newest, 0, 0));
+		mode.ui.requestRender();
+		await term.waitForRender(() => onScreen(newest));
+		expect(onScreen(newest)).toBe(true);
+
+		term.sendInput(draft);
+		await term.waitForRender(() => onScreen(draft));
+		term.sendInput("\x1b[5;2~"); // Shift+PageUp
+		await term.waitForRender(() => onScreen("more rows below"));
+		expect(onScreen("more rows below")).toBe(true);
+		expect(onScreen(newest)).toBe(false);
+
+		term.sendInput("\x1b[1;5F"); // Ctrl+End
+		await term.waitForRender(() => onScreen(newest));
+		expect(onScreen(newest)).toBe(true);
+		expect(onScreen("more rows below")).toBe(false);
+		expect(mode.editor.getText()).toBe(draft);
+
+		mode.chatContainer.addChild(new Text("OUTPUT_AFTER_JUMP", 0, 0));
+		mode.ui.requestRender();
+		await term.waitForRender(() => onScreen("OUTPUT_AFTER_JUMP"));
+		expect(onScreen("OUTPUT_AFTER_JUMP")).toBe(true);
+	});
+
+	it("opens the session picker with Alt+Shift+R without submitting a draft", async () => {
+		await mode.init({ suppressWelcomeIntro: true });
+		void mode.getUserInput();
+		const draft = "SESSION_PICKER_DRAFT";
+		term.sendInput(draft);
+		await term.waitForRender(() => plainRows(term.getViewport()).some(row => row.includes(draft)));
+		expect(mode.editor.getText()).toBe(draft);
+
+		term.sendInput("\x1bR"); // Alt+Shift+R
+		await term.waitForRender(() => mode.ui.hasOverlay());
+		expect(mode.ui.hasOverlay()).toBe(true);
+		expect(mode.editor.getText()).toBe(draft);
+
+		term.sendInput("\x1b");
+		await term.waitForRender(() => !mode.ui.hasOverlay());
+		expect(mode.ui.hasOverlay()).toBe(false);
+		expect(mode.editor.getText()).toBe(draft);
 	});
 
 	it("keeps the screen exact through an overflowing shrink", async () => {

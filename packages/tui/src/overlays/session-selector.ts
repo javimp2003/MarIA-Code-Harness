@@ -12,6 +12,7 @@ import {
 	Text,
 	truncateToWidth,
 	visibleWidth,
+	wrapTextWithAnsi,
 } from "../index";
 import * as path from "node:path";
 import { formatBytes, getProjectDir } from "@oh-my-pi/pi-utils";
@@ -28,7 +29,7 @@ import {
 } from "../native/picker";
 import type { DescribeContext, NativeChild, NativeNode, NativeUiEvent } from "../native/node";
 import { hintsRow, type NativeHint, overlayCard } from "../native/overlay";
-import { plainText } from "../native/spans";
+import { plainLine, plainText } from "../native/spans";
 import { theme } from "../theme/theme";
 import { contentRowWidth } from "../chrome/selector-helpers";
 import { matchesAppInterrupt, matchesSelectDown, matchesSelectUp } from "../keybinding-matchers";
@@ -52,7 +53,7 @@ export interface SessionSelectorEntry {
 }
 import { shortenPath } from "../render/render-utils";
 import { HookSelectorComponent } from "./hook-selector";
-import { bottomBorder, OverlayPanel, row, topBorder } from "../chrome/overlay-box";
+import { bottomBorder, divider, OverlayPanel, row, topBorder } from "../chrome/overlay-box";
 import { MenuSelection, getMenuWindow } from "../components/menu-selection";
 import { formatKeyHint, formatKeyHints } from "../app-keybindings";
 import { boundKeys, interruptKey } from "../chrome/keybinding-hints";
@@ -1330,6 +1331,10 @@ class SessionList<T extends SessionSelectorEntry> implements Component {
 }
 
 export interface SessionSelectorOptions<T extends SessionSelectorEntry = SessionSelectorEntry> {
+	/** Show a bounded history excerpt for the selected session in classic terminals. */
+	terminalPreview?: boolean;
+	/** Why the current conversation cannot be replaced yet, if applicable. */
+	resumeNotice?: () => string | undefined;
 	onDelete?: (session: T) => Promise<boolean>;
 	historyMatcher?: SessionHistoryMatcher;
 	/** Loads sessions across all projects for the all-projects scope toggle (Tab). */
@@ -1404,6 +1409,8 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 	#footerStart = 0;
 	readonly #getTerminalRows: () => number;
 	readonly #fillHeight: boolean;
+	readonly #terminalPreview: boolean;
+	readonly #resumeNotice?: () => string | undefined;
 	readonly #title: string;
 	readonly #scopeLabel: string | false | undefined;
 	/** What `#messageContainer` shows, for the native description. */
@@ -1428,6 +1435,7 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 				message: SessionPickerMessage | undefined;
 				errorOpen: boolean;
 				choice: DeleteChoice<T> | null;
+				notice: string | undefined;
 				node: NativeNode;
 		  }
 		| undefined;
@@ -1460,6 +1468,8 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 		this.#folderShowCwd = options.showCwd ?? new Set(sessions.map(session => path.dirname(session.path))).size > 1;
 		this.#globalSessions = options.allSessions ?? null;
 		this.#getTerminalRows = options.getTerminalRows ?? (() => 24);
+		this.#terminalPreview = options.terminalPreview ?? false;
+		this.#resumeNotice = options.resumeNotice;
 		this.#fillHeight = options.fillHeight ?? false;
 		this.#title = options.title ?? "Resume Session";
 		this.#pickerTitle = options.title;
@@ -1477,7 +1487,7 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 			sessions,
 			this.#folderShowCwd,
 			options.historyMatcher,
-			options.getTerminalRows,
+			() => this.#getTerminalRows() - (this.#showTerminalPreview() ? 4 : 0),
 			options.pinnedIds,
 			options.currentSessionPath,
 		);
@@ -1674,11 +1684,35 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 		const scopeHint = this.#scope === "all" ? "current folder" : "all projects";
 		// Keys mirror SessionList#handleInput; cancel is `app.interrupt` (raw Escape when unbound).
 		const cancel = interruptKey();
-		const hint = theme.fg(
-			"muted",
-			`[${formatKeyHints(["delete", "backspace"])} delete · ${formatKeyHint("enter")} select · ${formatKeyHint("tab")} ${scopeHint} · ${cancel} cancel]`,
-		);
-		return [row("", width), row(hint, width), row("", width), bottomBorder(width)];
+		const notice = this.#resumeNotice?.();
+		const defaultHint = `[${formatKeyHints(["delete", "backspace"])} delete · ${formatKeyHint("enter")} select · ${formatKeyHint("tab")} ${scopeHint} · ${cancel} cancel]`;
+		const browseHint = `${formatKeyHint("enter")} Abrir · ${formatKeyHint("tab")} Carpeta / todos · ${cancel} Volver · ${formatKeyHint("delete")} Borrar`;
+		const hint = theme.fg(notice ? "warning" : "muted", notice ?? (this.#terminalPreview ? browseHint : defaultHint));
+		const preview = this.#showTerminalPreview() ? this.#terminalPreviewRows(width) : [];
+		return [...preview, row("", width), row(hint, width), row("", width), bottomBorder(width)];
+	}
+
+	#showTerminalPreview(): boolean {
+		return this.#terminalPreview && !this.#confirmationDialog && this.#getTerminalRows() >= 20;
+	}
+
+	#terminalPreviewRows(width: number): string[] {
+		const selected = this.#sessionList.selectedSession;
+		const title = selected ? sessionLabel(selected) : "";
+		const content = selected?.allMessagesText.trim() || selected?.firstMessage || "";
+		const excerpt = plainLine(content.slice(-300));
+		const room = Math.max(1, width - 4);
+		const wrapped = wrapTextWithAnsi(excerpt, room);
+		const lines = wrapped.slice(-2);
+		if (lines[0] && (content.length > 300 || wrapped.length > 2)) {
+			lines[0] = truncateToWidth(`… ${lines[0]}`, room);
+		}
+		return [
+			divider(width),
+			row(theme.bold(theme.fg("accent", title ? `Vista previa · ${title}` : "Vista previa")), width),
+			row(theme.fg("muted", lines[0] ?? ""), width),
+			row(theme.fg("muted", lines[1] ?? ""), width),
+		];
 	}
 
 	/** Scope tabs replace the "(current folder)" title suffix when the scope can toggle. */
@@ -1761,6 +1795,7 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 		const message = this.#message;
 		const errorOpen = this.#pickerErrorOpen && message?.kind === "error";
 		const choice = this.#deleteChoice;
+		const notice = this.#resumeNotice?.();
 		const memo = this.#pickerMemo;
 		if (
 			memo?.view === view &&
@@ -1768,7 +1803,8 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 			memo.scope === this.#scope &&
 			memo.message === message &&
 			memo.errorOpen === errorOpen &&
-			memo.choice === choice
+			memo.choice === choice &&
+			memo.notice === notice
 		) {
 			return memo.node;
 		}
@@ -1814,7 +1850,7 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 				total: view.total,
 				actions,
 				state: loading ? "loading" : errorOpen ? "error" : "ready",
-				...(loading || errorOpen ? { message: message!.text } : {}),
+				...(loading || errorOpen ? { message: message!.text } : notice ? { message: notice } : {}),
 				empty: this.#scope === "all" || !toggle ? "No sessions yet" : "No sessions in this folder yet",
 				confirm: choice
 					? {
@@ -1826,7 +1862,7 @@ export class SessionSelectorComponent<T extends SessionSelectorEntry = SessionSe
 			},
 			preview,
 		);
-		this.#pickerMemo = { view, preview, scope: this.#scope, message, errorOpen, choice, node: result };
+		this.#pickerMemo = { view, preview, scope: this.#scope, message, errorOpen, choice, notice, node: result };
 		return result;
 	}
 

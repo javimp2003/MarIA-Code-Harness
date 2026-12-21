@@ -133,6 +133,7 @@ function hotkeyGroups(bindings: HotkeysMarkdownBindings): HotkeyGroup[] {
 				{ keys: [act("app.model.select")], action: "Select model (set roles)" },
 				{ keys: [act("app.plan.toggle")], action: "Toggle plan mode" },
 				{ keys: [act("app.history.search")], action: "Search prompt history" },
+				{ keys: [act("app.session.resume")], action: "Open the session picker" },
 				{ keys: [act("app.tools.expand")], action: "Toggle tool output expansion" },
 				{ keys: [act("app.tools.toggleVisibility")], action: "Toggle tool activity visibility" },
 				{ keys: [act("app.thinking.toggle")], action: "Toggle thinking block visibility" },
@@ -154,6 +155,7 @@ function hotkeyGroups(bindings: HotkeysMarkdownBindings): HotkeyGroup[] {
 					keys: [act("app.transcript.scrollUp"), { text: " / " }, act("app.transcript.scrollDown")],
 					action: "Scroll the conversation a page (Pinned Input layout)",
 				},
+				{ keys: [act("app.transcript.follow")], action: "Jump to the latest output (Pinned Input layout)" },
 				{
 					keys: [
 						act("app.agents.hub"),

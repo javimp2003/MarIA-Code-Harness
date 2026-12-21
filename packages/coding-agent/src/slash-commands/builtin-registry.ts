@@ -1,6 +1,8 @@
 import { clearSubmittedText } from "./helpers/draft";
 import type { AutocompleteItem } from "@oh-my-pi/pi-tui";
+import { editorKey, editorKeys } from "@oh-my-pi/pi-tui/chrome/keybinding-hints";
 import { COLLAB_GUEST_ALLOWED_COMMANDS } from "../collab/guest";
+import { MARIA_HELP_COMMAND, MARIA_TEAM_COMMAND } from "../modes/maria-welcome";
 import { BUILTIN_COLLABORATION_SLASH_COMMANDS } from "./builtin-collaboration";
 import {
 	buildArgumentCompletions,
@@ -39,7 +41,38 @@ export interface TuiBuiltinSlashCommand extends BuiltinSlashCommand {
 	getAutocompleteDescription?: () => string | undefined;
 }
 
+const MARIA_ACTIONS = [
+	{ command: "new", label: "Nueva sesión" },
+	{ command: "resume", label: "Cambiar de sesión" },
+	{ command: MARIA_TEAM_COMMAND, label: "Ver agentes en directo" },
+	{ command: "switch", label: "Elegir modelo para esta sesión" },
+	{ command: "settings", label: "Configuración" },
+	{ command: "login", label: "Iniciar sesión en un proveedor" },
+	{ command: "hotkeys", label: "Ver atajos de teclado" },
+	{ command: "quit", label: "Salir de MarIA Code" },
+] as const;
+
 const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<SlashCommandSpec> = [
+	{
+		name: "help",
+		aliases: [MARIA_HELP_COMMAND],
+		description: "Abrir el menú de acciones de MarIA Code",
+		handleTui: async (_command, runtime) => {
+			clearSubmittedText(runtime);
+			const actions = MARIA_ACTIONS.filter(
+				({ command }) => !runtime.ctx.collabGuest || COLLAB_GUEST_ALLOWED_COMMANDS[command],
+			);
+			const selected = await runtime.ctx.showHookSelector(
+				"Acciones de MarIA Code",
+				actions.map(({ command, label }) => ({ label, badge: `/${command}` })),
+				{
+					helpText: `${editorKeys("tui.select.up", "tui.select.down")} Mover · ${editorKey("tui.select.confirm")} Abrir · ${editorKey("tui.select.cancel")} Volver`,
+				},
+			);
+			const action = actions.find(({ label }) => label === selected);
+			if (action) await executeBuiltinSlashCommand(`/${action.command}`, { ctx: runtime.ctx, draftDetached: true });
+		},
+	},
 	...BUILTIN_MODE_SLASH_COMMANDS,
 	...BUILTIN_COLLABORATION_SLASH_COMMANDS,
 	...BUILTIN_SESSION_SLASH_COMMANDS,
@@ -81,7 +114,8 @@ function materializeTuiBuiltinSlashCommand(
 	cmd: BuiltinSlashCommand,
 	runtime?: TuiSlashCommandRuntime,
 ): TuiBuiltinSlashCommand {
-	const materialized: TuiBuiltinSlashCommand = { ...cmd };
+	const action = MARIA_ACTIONS.find(({ command }) => command === cmd.name);
+	const materialized: TuiBuiltinSlashCommand = { ...cmd, description: action?.label ?? cmd.description };
 	if (cmd.subcommands) {
 		const subcommands = cmd.subcommands;
 		// `/mcp` and `/effort` narrow their declarative lists to live session
@@ -107,7 +141,10 @@ function materializeTuiBuiltinSlashCommand(
 		materialized.getInlineHint = buildStaticInlineHint(cmd.inlineHint);
 	}
 	if (runtime && cmd.getTuiAutocompleteDescription) {
-		materialized.getAutocompleteDescription = () => cmd.getTuiAutocompleteDescription?.(runtime);
+		materialized.getAutocompleteDescription = () => {
+			const detail = cmd.getTuiAutocompleteDescription?.(runtime);
+			return action && detail ? `${action.label} · ${detail}` : detail;
+		};
 	}
 	return materialized;
 }

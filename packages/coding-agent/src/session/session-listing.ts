@@ -690,9 +690,19 @@ export function isEmptySession(session: SessionInfo): boolean {
 	return true;
 }
 
-/** Picker-facing view of a session list: empties dropped, pinned sessions kept. */
-export function filterSessionsForPicker(sessions: SessionInfo[], pinnedIds: ReadonlySet<string>): SessionInfo[] {
-	return sessions.filter(session => pinnedIds.has(session.id) || !isEmptySession(session));
+/** Picker-facing view of a session list, including sessions with a saved draft before their first turn. */
+export function filterSessionsForPicker(
+	sessions: SessionInfo[],
+	pinnedIds: ReadonlySet<string>,
+	hasDraft: (sessionFile: string) => boolean,
+): SessionInfo[] {
+	const visible: SessionInfo[] = [];
+	for (const session of sessions) {
+		if (!isEmptySession(session)) visible.push(session);
+		else if (hasDraft(session.path)) visible.push({ ...session, firstMessage: "Unsent draft" });
+		else if (pinnedIds.has(session.id)) visible.push(session);
+	}
+	return visible;
 }
 
 /** Most recent session with resumable content, skipping 0-turn empties. Exported for testing. */

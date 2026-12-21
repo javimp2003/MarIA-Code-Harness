@@ -117,6 +117,7 @@ describe("composer pinned input", () => {
 		const h = await makeHarness(3);
 		h.composer.setPreferences({ pinnedInput: false });
 		expect(h.composer.scrollTranscript(-5)).toBe(false);
+		expect(h.composer.followTranscript()).toBe(false);
 		await h.scheduler.settle(h.terminal);
 		expect(editorRow(h.terminal)).toBeLessThan(ROWS - 1);
 		h.composer.stop();

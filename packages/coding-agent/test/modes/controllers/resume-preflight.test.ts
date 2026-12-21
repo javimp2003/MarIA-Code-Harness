@@ -4,7 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as SessionSelector from "@oh-my-pi/pi-tui/overlays/session-selector";
 import { SelectorController } from "@oh-my-pi/pi-coding-agent/modes/controllers/selector-controller";
-import { initTheme } from "@oh-my-pi/pi-tui/theme";
+import { getEditorTheme, initTheme } from "@oh-my-pi/pi-tui/theme";
+import { CustomEditor } from "@oh-my-pi/pi-tui/prompt/custom-editor";
 import type { InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/types";
 import type { SessionInfo } from "@oh-my-pi/pi-coding-agent/session/session-listing";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
@@ -21,15 +22,19 @@ type ResumeSwitchOptions = {
 	onCwdChange?: (newCwd: string, previousCwd: string) => Promise<boolean>;
 };
 
-function createResumeContext(opts: { flushFails?: boolean; sourceCwd?: string; previousSessionFile?: string } = {}) {
+function createResumeContext(
+	opts: { flushFails?: boolean; sourceCwd?: string; previousSessionFile?: string; busy?: boolean } = {},
+) {
 	const sourceCwd = opts.sourceCwd ?? "/tmp/source-project";
-	const state = { cwd: sourceCwd };
+	const state = { cwd: sourceCwd, sessionFile: opts.previousSessionFile };
 	const switchSession = vi.fn(async (_sessionPath: string, _options?: ResumeSwitchOptions) => true);
 	const applyCwdChange = vi.fn(async () => true);
 	const moveTo = vi.fn(async (cwd: string) => {
 		state.cwd = cwd;
 	});
-	const editor = {};
+	const editor = new CustomEditor(getEditorTheme());
+	const saveDraft = vi.fn(async (_text: string) => {});
+	const consumeDraft = vi.fn(async (): Promise<string | null> => null);
 	let selector: SessionSelector.SessionSelectorComponent | undefined;
 	const hide = vi.fn();
 	const setFocus = vi.fn();
@@ -37,11 +42,14 @@ function createResumeContext(opts: { flushFails?: boolean; sourceCwd?: string; p
 		if (opts.flushFails) throw new Error("disk full");
 	});
 	const ctx = {
-		session: { switchSession },
+		session: { switchSession, isBusyForSessionSwitch: opts.busy ?? false },
 		sessionManager: {
 			getCwd: () => state.cwd,
 			getSessionDir: () => "/tmp",
-			getSessionFile: () => opts.previousSessionFile,
+			getSessionFile: () => state.sessionFile,
+			getSessionId: () => state.sessionFile ?? "memory",
+			saveDraft,
+			consumeDraft,
 			moveTo,
 		},
 		settings: { flush },
@@ -53,6 +61,7 @@ function createResumeContext(opts: { flushFails?: boolean; sourceCwd?: string; p
 		renderInitialMessages: vi.fn(),
 		reloadTodos: vi.fn(async () => {}),
 		showStatus: vi.fn(),
+		showWarning: vi.fn(),
 		showError: vi.fn(),
 		statusLine: { invalidate: vi.fn(), resetActiveTime: vi.fn() },
 		ui: {
@@ -77,11 +86,29 @@ function createResumeContext(opts: { flushFails?: boolean; sourceCwd?: string; p
 		hide,
 		setFocus,
 		flush,
+		saveDraft,
+		consumeDraft,
 		getSelector: () => selector,
 	};
 }
 
 describe("SelectorController.handleResumeSession preflight flush", () => {
+	it("keeps running work and the current draft when a different session is selected", async () => {
+		const { ctx, switchSession, saveDraft, editor } = createResumeContext({
+			previousSessionFile: "/tmp/current.jsonl",
+			busy: true,
+		});
+		const controller = new SelectorController(ctx);
+		editor.setText("DRAFT_WHILE_WORKING");
+
+		expect(await controller.handleResumeSession("/tmp/different.jsonl")).toBe(false);
+		expect(ctx.showWarning).toHaveBeenCalled();
+		expect(ctx.prepareSessionSwitch).not.toHaveBeenCalled();
+		expect(switchSession).not.toHaveBeenCalled();
+		expect(saveDraft).not.toHaveBeenCalled();
+		expect(editor.getText()).toBe("DRAFT_WHILE_WORKING");
+	});
+
 	it("aborts resume and returns false when flush fails, leaving session untouched", async () => {
 		const { ctx, switchSession, applyCwdChange } = createResumeContext({ flushFails: true });
 		const controller = new SelectorController(ctx);
@@ -205,6 +232,128 @@ describe("SelectorController.handleResumeSession preflight flush", () => {
 		} finally {
 			await fs.rm(tmpDir, { recursive: true, force: true });
 		}
+	});
+
+	it("persists draft text under its own session and restores images only when returning to it", async () => {
+		const source = path.join(os.tmpdir(), "draft-source.jsonl");
+		const target = path.join(os.tmpdir(), "draft-target.jsonl");
+		const { ctx, editor, state, switchSession, saveDraft, consumeDraft } = createResumeContext({
+			previousSessionFile: source,
+		});
+		const drafts = new Map([[target, "Target draft"]]);
+		saveDraft.mockImplementation(async text => {
+			drafts.set(state.sessionFile!, text);
+		});
+		consumeDraft.mockImplementation(async () => {
+			const draft = drafts.get(state.sessionFile!) ?? null;
+			drafts.delete(state.sessionFile!);
+			return draft;
+		});
+		switchSession.mockImplementation(async file => {
+			state.sessionFile = file;
+			return true;
+		});
+		const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" } as const;
+		editor.setDraft("Source draft [Image #1]", [image]);
+		editor.insertTextAttachment("pasted content");
+		const sourceText = editor.getExpandedText();
+		expect(sourceText).toContain("pasted content");
+		const controller = new SelectorController(ctx);
+
+		expect(await controller.handleResumeSession(target)).toBe(true);
+		expect(drafts.get(source)).toBe(sourceText);
+		expect(editor.getText()).toBe("Target draft");
+		expect(editor.pendingImages).toEqual([]);
+
+		expect(await controller.handleResumeSession(source)).toBe(true);
+		expect(editor.getExpandedText()).toBe(sourceText);
+		expect(editor.pendingImages).toEqual([image]);
+		expect(drafts.get(target)).toBe("Target draft");
+	});
+
+	it("restores the original draft and attachments when the switch is cancelled", async () => {
+		const { ctx, editor, switchSession, saveDraft, consumeDraft } = createResumeContext({
+			previousSessionFile: path.join(os.tmpdir(), "cancel-draft-source.jsonl"),
+		});
+		const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" } as const;
+		editor.setDraft("Keep this [Image #1]", [image]);
+		switchSession.mockResolvedValue(false);
+
+		expect(
+			await new SelectorController(ctx).handleResumeSession(path.join(os.tmpdir(), "cancel-draft-target.jsonl")),
+		).toBe(false);
+		expect(editor.getExpandedText()).toBe("Keep this [Image #1]");
+		expect(editor.pendingImages).toEqual([image]);
+		expect(saveDraft.mock.calls).toEqual([["Keep this [Image #1]"], [""]]);
+		expect(consumeDraft).not.toHaveBeenCalled();
+	});
+
+	it("keeps new edits with the source session if the draft changes while saving", async () => {
+		const { ctx, editor, switchSession, saveDraft } = createResumeContext({
+			previousSessionFile: path.join(os.tmpdir(), "edited-draft-source.jsonl"),
+		});
+		const saving = Promise.withResolvers<void>();
+		const written = Promise.withResolvers<void>();
+		saveDraft.mockImplementationOnce(async () => {
+			saving.resolve();
+			await written.promise;
+		});
+		editor.setText("Unsent draft");
+		const resume = new SelectorController(ctx).handleResumeSession(
+			path.join(os.tmpdir(), "edited-draft-target.jsonl"),
+		);
+		await saving.promise;
+		editor.insertText(" with new edits");
+		written.resolve();
+
+		expect(await resume).toBe(false);
+		expect(switchSession).not.toHaveBeenCalled();
+		expect(editor.getText()).toBe("Unsent draft with new edits");
+	});
+
+	it("closes the picker without reloading the session already open here", async () => {
+		const sessionPath = path.join(os.tmpdir(), "active-picker-session.jsonl");
+		const session: SessionInfo = {
+			path: sessionPath,
+			id: "active-picker-session",
+			cwd: os.tmpdir(),
+			created: new Date("2026-01-01T00:00:00Z"),
+			modified: new Date("2026-01-01T00:00:00Z"),
+			messageCount: 1,
+			size: 1,
+			firstMessage: "Active session",
+			allMessagesText: "Active session",
+		};
+		vi.spyOn(SessionManager, "listForPicker").mockResolvedValue([session]);
+		const { ctx, switchSession, editor, hide, setFocus, flush, getSelector } = createResumeContext({
+			previousSessionFile: sessionPath,
+		});
+		const closed = Promise.withResolvers<void>();
+		hide.mockImplementation(() => closed.resolve());
+		await new SelectorController(ctx).showSessionSelector();
+		const selector = getSelector();
+		expect(selector).toBeDefined();
+		selector!.handleInput("\n");
+		await closed.promise;
+
+		expect(flush).not.toHaveBeenCalled();
+		expect(ctx.prepareSessionSwitch).not.toHaveBeenCalled();
+		expect(switchSession).not.toHaveBeenCalled();
+		expect(setFocus).toHaveBeenLastCalledWith(editor);
+	});
+
+	it("only opens one picker when the shortcut is repeated while sessions are loading", async () => {
+		const loading = Promise.withResolvers<SessionInfo[]>();
+		const list = vi.spyOn(SessionManager, "listForPicker").mockReturnValue(loading.promise);
+		const { ctx } = createResumeContext();
+		const controller = new SelectorController(ctx);
+		const first = controller.showSessionSelector();
+		const second = controller.showSessionSelector();
+		loading.resolve([]);
+		await Promise.all([first, second]);
+
+		expect(list).toHaveBeenCalledTimes(1);
+		expect(ctx.ui.showOverlay).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps the selector open and unlocked for retry when the settings flush fails", async () => {

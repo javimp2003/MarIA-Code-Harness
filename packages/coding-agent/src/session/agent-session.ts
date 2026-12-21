@@ -7139,6 +7139,11 @@ export class AgentSession implements SettingsScope {
 		);
 	}
 
+	/** Work that must survive a non-interrupting interactive session change. */
+	get isBusyForSessionSwitch(): boolean {
+		return this.isBusyForSnapshot || this.hasAdmittedSubmission || this.hasPendingAsyncWork();
+	}
+
 	#assertIdleForSnapshot(action: string): void {
 		if (this.isBusyForSnapshot) throw new SessionBusyError(action);
 	}
@@ -11831,6 +11836,8 @@ export class AgentSession implements SettingsScope {
 		sessionPath: string,
 		options?: {
 			onCwdChange?: (newCwd: string, previousCwd: string) => Promise<boolean>;
+			/** Leave the running turn and pending background deliveries alone. */
+			requireIdle?: boolean;
 			/** Collab snapshot adoption keeps the guest's process cwd and marks the replica runtime-only. */
 			preserveLocalCwd?: boolean;
 			/**
@@ -11856,6 +11863,7 @@ export class AgentSession implements SettingsScope {
 		const switchingToDifferentSession = previousSessionFile
 			? path.resolve(previousSessionFile) !== path.resolve(sessionPath)
 			: true;
+		if (options?.requireIdle && this.isBusyForSessionSwitch) return false;
 		// Emit session_before_switch event (can be cancelled)
 		if (this.#extensionRunner?.hasHandlers("session_before_switch")) {
 			const result = (await this.#extensionRunner.emit({
@@ -11869,6 +11877,7 @@ export class AgentSession implements SettingsScope {
 			}
 		}
 
+		if (options?.requireIdle && this.isBusyForSessionSwitch) return false;
 		this.#disconnectFromAgent();
 		await this.abort({ goalReason: "internal" });
 		await this.#sessionBeforeSwitchReconciler?.();

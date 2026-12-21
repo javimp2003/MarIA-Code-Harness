@@ -150,6 +150,7 @@ export type { AgentToolResult, AgentToolUpdateCallback };
 export interface ExtensionUISelectOption {
 	label: string;
 	description?: string;
+	badge?: string;
 }
 
 export type ExtensionUISelectItem = string | ExtensionUISelectOption;
